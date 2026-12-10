@@ -3,5 +3,24 @@
 # Run lint-staged for formatting and linting
 pnpm exec lint-staged
 
-# Run unit tests on changed files only
-pnpm test:unit --changedSince=HEAD --passWithNoTests
+# Run the unit tests related to changed files only.
+# Call jest without a test path pattern: with one (as `pnpm test:unit` passes
+# `__tests__/unit`), Jest ignores --changedSince and runs the whole suite.
+# Integration and e2e tests stay out through testPathIgnorePatterns; CI runs
+# the full suite.
+node scripts/env-config.mjs localhost > /dev/null || exit 1
+
+# Failures are appended to a log in this checkout's git dir (one per worktree),
+# so an intermittent failure can still be inspected after a passing retry.
+HOOK_GIT_DIR="$(git rev-parse --absolute-git-dir)"
+JEST_LOG="$HOOK_GIT_DIR/pre-commit-jest.log"
+FAILURE_LOG="$HOOK_GIT_DIR/pre-commit-jest-failures.log"
+if ! pnpm exec jest --changedSince=HEAD --passWithNoTests > "$JEST_LOG" 2>&1; then
+  cat "$JEST_LOG"
+  {
+    echo "===== $(date -u +%Y-%m-%dT%H:%M:%SZ) $(git rev-parse --abbrev-ref HEAD)"
+    cat "$JEST_LOG"
+  } >> "$FAILURE_LOG"
+  echo "pre-commit: unit tests failed; output appended to $FAILURE_LOG"
+  exit 1
+fi

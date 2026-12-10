@@ -48,6 +48,12 @@ Object.defineProperty(global, 'PushManager', {
 describe('usePushNotifications', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // clearAllMocks keeps implementations; reset them so one test's
+    // mockResolvedValue/mockImplementation cannot leak into the next.
+    mockNotificationPermission.mockReset();
+    mockSubscribe.mockReset();
+    mockUnsubscribe.mockReset();
+    mockGetSubscription.mockReset();
     mockGetSubscription.mockResolvedValue(null);
     mockFetch.mockReset();
 
@@ -245,11 +251,18 @@ describe('usePushNotifications', () => {
         expect(result.current.permission).not.toBe('loading');
       });
 
+      let pending: Promise<boolean> | undefined;
       act(() => {
-        result.current.subscribe();
+        pending = result.current.subscribe();
       });
 
       expect(result.current.isLoading).toBe(true);
+
+      // Settle the call inside this test: left pending, it resolves during the
+      // next test and consumes that test's mockResolvedValueOnce fetch values.
+      await act(async () => {
+        await pending;
+      });
     });
   });
 
@@ -354,11 +367,16 @@ describe('usePushNotifications', () => {
         expect(result.current.isSubscribed).toBe(true);
       });
 
+      let pending: Promise<boolean> | undefined;
       act(() => {
-        result.current.unsubscribe();
+        pending = result.current.unsubscribe();
       });
 
       expect(result.current.isLoading).toBe(true);
+
+      await act(async () => {
+        await pending;
+      });
     });
   });
 
