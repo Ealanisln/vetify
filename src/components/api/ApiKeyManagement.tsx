@@ -7,9 +7,12 @@ import {
   FunnelIcon,
   KeyIcon,
 } from '@heroicons/react/24/outline';
+import { toast } from 'sonner';
 import { ApiKeyCard, type ApiKeyData } from './ApiKeyCard';
 import { CreateApiKeyModal } from './CreateApiKeyModal';
 import { ApiKeyCreatedModal } from './ApiKeyCreatedModal';
+import { EditApiKeyModal } from './EditApiKeyModal';
+import { DeleteApiKeyDialog } from './DeleteApiKeyDialog';
 
 interface Location {
   id: string;
@@ -37,6 +40,9 @@ export function ApiKeyManagement({ tenantId }: ApiKeyManagementProps) {
     fullKey: string;
     name: string;
   } | null>(null);
+  const [editingKey, setEditingKey] = useState<ApiKeyData | null>(null);
+  const [deletingKey, setDeletingKey] = useState<ApiKeyData | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Load API keys
   const loadApiKeys = useCallback(async () => {
@@ -98,36 +104,18 @@ export function ApiKeyManagement({ tenantId }: ApiKeyManagementProps) {
     loadApiKeys(); // Refresh the list
   };
 
-  // Handle edit
-  const handleEdit = async (key: ApiKeyData) => {
-    const newName = prompt('Nuevo nombre para la clave:', key.name);
-    if (newName && newName.trim() !== key.name) {
-      try {
-        const response = await fetch(`/api/settings/api-keys/${key.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: newName.trim() }),
-        });
-
-        if (response.ok) {
-          loadApiKeys();
-        } else {
-          const data = await response.json();
-          alert(data.error || 'Error al actualizar la clave');
-        }
-      } catch {
-        alert('Error al actualizar la clave');
-      }
-    }
+  // Handle key renamed from the edit modal
+  const handleKeyUpdated = (updated: ApiKeyData) => {
+    setApiKeys((current) => current.map((k) => (k.id === updated.id ? { ...k, ...updated } : k)));
+    setEditingKey(null);
+    toast.success('Clave actualizada');
   };
 
-  // Handle delete
-  const handleDelete = async (key: ApiKeyData) => {
-    const confirmed = confirm(
-      `¿Estás seguro de que deseas eliminar la clave "${key.name}"?\n\nEsta acción no se puede deshacer y cualquier integración que use esta clave dejará de funcionar.`
-    );
-
-    if (!confirmed) return;
+  // Handle delete (confirmed in DeleteApiKeyDialog)
+  const handleConfirmDelete = async () => {
+    if (!deletingKey) return;
+    const key = deletingKey;
+    setIsDeleting(true);
 
     try {
       const response = await fetch(`/api/settings/api-keys/${key.id}`, {
@@ -135,13 +123,17 @@ export function ApiKeyManagement({ tenantId }: ApiKeyManagementProps) {
       });
 
       if (response.ok) {
-        setApiKeys(apiKeys.filter((k) => k.id !== key.id));
+        setApiKeys((current) => current.filter((k) => k.id !== key.id));
+        toast.success('Clave eliminada');
       } else {
         const data = await response.json();
-        alert(data.error || 'Error al eliminar la clave');
+        toast.error(data.error || 'Error al eliminar la clave');
       }
     } catch {
-      alert('Error al eliminar la clave');
+      toast.error('Error al eliminar la clave');
+    } finally {
+      setIsDeleting(false);
+      setDeletingKey(null);
     }
   };
 
@@ -155,17 +147,15 @@ export function ApiKeyManagement({ tenantId }: ApiKeyManagementProps) {
       });
 
       if (response.ok) {
-        setApiKeys(
-          apiKeys.map((k) =>
-            k.id === key.id ? { ...k, isActive: !k.isActive } : k
-          )
+        setApiKeys((current) =>
+          current.map((k) => (k.id === key.id ? { ...k, isActive: !key.isActive } : k))
         );
       } else {
         const data = await response.json();
-        alert(data.error || 'Error al actualizar la clave');
+        toast.error(data.error || 'Error al actualizar la clave');
       }
     } catch {
-      alert('Error al actualizar la clave');
+      toast.error('Error al actualizar la clave');
     }
   };
 
@@ -250,8 +240,8 @@ export function ApiKeyManagement({ tenantId }: ApiKeyManagementProps) {
             <ApiKeyCard
               key={apiKey.id}
               apiKey={apiKey}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
+              onEdit={setEditingKey}
+              onDelete={setDeletingKey}
               onToggleActive={handleToggleActive}
             />
           ))}
@@ -318,6 +308,24 @@ export function ApiKeyManagement({ tenantId }: ApiKeyManagementProps) {
           onClose={() => setCreatedKey(null)}
           keyName={createdKey.name}
           fullKey={createdKey.fullKey}
+        />
+      )}
+
+      {editingKey && (
+        <EditApiKeyModal
+          key={editingKey.id}
+          apiKey={editingKey}
+          onClose={() => setEditingKey(null)}
+          onUpdated={handleKeyUpdated}
+        />
+      )}
+
+      {deletingKey && (
+        <DeleteApiKeyDialog
+          keyName={deletingKey.name}
+          isDeleting={isDeleting}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setDeletingKey(null)}
         />
       )}
     </div>

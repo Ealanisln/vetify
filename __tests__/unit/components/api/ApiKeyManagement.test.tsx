@@ -9,12 +9,18 @@
  * - Search filter works
  * - Status filter works
  * - Create button opens modal
- * - Edit, delete, toggle actions work
+ * - Edit opens a modal, delete asks in a dialog, errors go to toasts
+ *   (no native prompt/confirm/alert)
  */
 
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { ApiKeyManagement } from '@/components/api/ApiKeyManagement';
+
+jest.mock('sonner', () => ({
+  toast: { success: jest.fn(), error: jest.fn() },
+}));
 
 // Mock fetch
 global.fetch = jest.fn();
@@ -88,8 +94,6 @@ describe('ApiKeyManagement', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockPrompt.mockReturnValue(null);
-    mockConfirm.mockReturnValue(false);
 
     // Default successful responses
     (global.fetch as jest.Mock).mockImplementation((url: string) => {
@@ -511,204 +515,200 @@ describe('ApiKeyManagement', () => {
     });
   });
 
+  /**
+   * Keeps the default list/locations responses and answers `${method} ${url}`
+   * with `handler`.
+   */
+  function mockKeyRequest(method: string, url: string, handler: () => Promise<unknown>) {
+    const fallback = (global.fetch as jest.Mock).getMockImplementation();
+    (global.fetch as jest.Mock).mockImplementation((reqUrl: string, options?: RequestInit) => {
+      if (reqUrl === url && options?.method === method) return handler();
+      return fallback?.(reqUrl, options);
+    });
+  }
+
+  function jsonResponse(body: unknown, ok = true) {
+    return Promise.resolve({ ok, json: () => Promise.resolve(body) });
+  }
+
+  async function renderLoaded() {
+    render(<ApiKeyManagement {...defaultProps} />);
+    await screen.findByText('Production Key');
+  }
+
   describe('Edit Key', () => {
-    it('should call prompt when clicking edit', async () => {
-      mockPrompt.mockReturnValue('Updated Name');
-      (global.fetch as jest.Mock).mockImplementation((url: string, options?: RequestInit) => {
-        if (url.includes('/api/settings/api-keys/') && options?.method === 'PUT') {
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve({
-                success: true,
-                data: { ...mockApiKeys[0], name: 'Updated Name' },
-              }),
-          });
-        }
-        if (url === '/api/settings/api-keys') {
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve({
-                success: true,
-                data: mockApiKeys,
-              }),
-          });
-        }
-        if (url.includes('/api/locations')) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve(mockLocationsResponse),
-          });
-        }
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true }),
-        });
-      });
+    it('should open an edit modal prefilled with the key name instead of prompt()', async () => {
+      await renderLoaded();
 
-      render(<ApiKeyManagement {...defaultProps} />);
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
 
-      await waitFor(() => {
-        expect(screen.getByText('Production Key')).toBeInTheDocument();
-      });
-
-      const editButtons = screen.getAllByTitle('Editar');
-      fireEvent.click(editButtons[0]);
-
-      expect(mockPrompt).toHaveBeenCalledWith(
-        'Nuevo nombre para la clave:',
-        'Production Key'
-      );
+      const dialog = screen.getByRole('dialog', { name: 'Editar Clave de API' });
+      expect(within(dialog).getByLabelText(/Nombre/)).toHaveValue('Production Key');
+      expect(mockPrompt).not.toHaveBeenCalled();
     });
 
-    it('should call API to update key name', async () => {
-      mockPrompt.mockReturnValue('Updated Name');
-      (global.fetch as jest.Mock).mockImplementation((url: string, options?: RequestInit) => {
-        if (url.includes('/api/settings/api-keys/') && options?.method === 'PUT') {
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve({
-                success: true,
-                data: { ...mockApiKeys[0], name: 'Updated Name' },
-              }),
-          });
-        }
-        if (url === '/api/settings/api-keys') {
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve({
-                success: true,
-                data: mockApiKeys,
-              }),
-          });
-        }
-        if (url.includes('/api/locations')) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve(mockLocationsResponse),
-          });
-        }
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true }),
-        });
-      });
+    it('should rename the key with a PUT and confirm with a toast', async () => {
+      mockKeyRequest('PUT', '/api/settings/api-keys/key-1', () =>
+        jsonResponse({ success: true, data: { ...mockApiKeys[0], name: 'Updated Name' } })
+      );
+      await renderLoaded();
 
-      render(<ApiKeyManagement {...defaultProps} />);
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
+      const dialog = screen.getByRole('dialog', { name: 'Editar Clave de API' });
+      const input = within(dialog).getByLabelText(/Nombre/);
+      await userEvent.clear(input);
+      await userEvent.type(input, '  Updated Name  ');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar Cambios' }));
 
-      await waitFor(() => {
-        expect(screen.getByText('Production Key')).toBeInTheDocument();
-      });
+      expect(await screen.findByText('Updated Name')).toBeInTheDocument();
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/settings/api-keys/key-1',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({ name: 'Updated Name' }),
+        })
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(toast.success).toHaveBeenCalledWith('Clave actualizada');
+    });
 
-      const editButtons = screen.getAllByTitle('Editar');
-      await act(async () => {
-        fireEvent.click(editButtons[0]);
-      });
+    it('should show the server error inside the modal and keep it open', async () => {
+      mockKeyRequest('PUT', '/api/settings/api-keys/key-1', () =>
+        jsonResponse({ success: false, error: 'El nombre es muy largo' }, false)
+      );
+      await renderLoaded();
 
-      await waitFor(() => {
-        expect(global.fetch).toHaveBeenCalledWith(
-          '/api/settings/api-keys/key-1',
-          expect.objectContaining({
-            method: 'PUT',
-            body: JSON.stringify({ name: 'Updated Name' }),
-          })
-        );
-      });
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
+      const dialog = screen.getByRole('dialog', { name: 'Editar Clave de API' });
+      await userEvent.type(within(dialog).getByLabelText(/Nombre/), ' 2');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar Cambios' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('El nombre es muy largo');
+      expect(screen.getByRole('dialog', { name: 'Editar Clave de API' })).toBeInTheDocument();
+      expect(mockAlert).not.toHaveBeenCalled();
+    });
+
+    it('should require a name before saving', async () => {
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
+      const dialog = screen.getByRole('dialog', { name: 'Editar Clave de API' });
+      const input = within(dialog).getByLabelText(/Nombre/);
+      await userEvent.clear(input);
+      await userEvent.type(input, '   ');
+      fireEvent.submit(input.closest('form')!);
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('El nombre es requerido');
+      const putCalls = (global.fetch as jest.Mock).mock.calls.filter(
+        ([, opts]: [string, RequestInit]) => opts?.method === 'PUT'
+      );
+      expect(putCalls).toHaveLength(0);
+    });
+
+    it('should close the edit modal with Escape', async () => {
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
+      expect(screen.getByRole('dialog', { name: 'Editar Clave de API' })).toBeInTheDocument();
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 
   describe('Delete Key', () => {
-    it('should show confirmation when clicking delete', async () => {
-      mockConfirm.mockReturnValue(false);
+    it('should ask for confirmation in a dialog instead of confirm()', async () => {
+      await renderLoaded();
 
-      render(<ApiKeyManagement {...defaultProps} />);
+      await userEvent.click(screen.getAllByTitle('Eliminar')[0]);
 
-      await waitFor(() => {
-        expect(screen.getByText('Production Key')).toBeInTheDocument();
-      });
-
-      const deleteButtons = screen.getAllByTitle('Eliminar');
-      fireEvent.click(deleteButtons[0]);
-
-      expect(mockConfirm).toHaveBeenCalled();
-    });
-
-    it('should call API to delete key when confirmed', async () => {
-      mockConfirm.mockReturnValue(true);
-      (global.fetch as jest.Mock).mockImplementation((url: string, options?: RequestInit) => {
-        if (url.includes('/api/settings/api-keys/') && options?.method === 'DELETE') {
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve({
-                success: true,
-              }),
-          });
-        }
-        if (url === '/api/settings/api-keys') {
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve({
-                success: true,
-                data: mockApiKeys,
-              }),
-          });
-        }
-        if (url.includes('/api/locations')) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve(mockLocationsResponse),
-          });
-        }
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true }),
-        });
-      });
-
-      render(<ApiKeyManagement {...defaultProps} />);
-
-      await waitFor(() => {
-        expect(screen.getByText('Production Key')).toBeInTheDocument();
-      });
-
-      const deleteButtons = screen.getAllByTitle('Eliminar');
-      await act(async () => {
-        fireEvent.click(deleteButtons[0]);
-      });
-
-      await waitFor(() => {
-        expect(global.fetch).toHaveBeenCalledWith(
-          '/api/settings/api-keys/key-1',
-          expect.objectContaining({
-            method: 'DELETE',
-          })
-        );
-      });
-    });
-
-    it('should not call API when delete is cancelled', async () => {
-      mockConfirm.mockReturnValue(false);
-      const fetchCalls = (global.fetch as jest.Mock).mock.calls.length;
-
-      render(<ApiKeyManagement {...defaultProps} />);
-
-      await waitFor(() => {
-        expect(screen.getByText('Production Key')).toBeInTheDocument();
-      });
-
-      const deleteButtons = screen.getAllByTitle('Eliminar');
-      fireEvent.click(deleteButtons[0]);
-
-      // Should not have made any additional DELETE calls
+      const dialog = screen.getByRole('alertdialog', { name: 'Eliminar Clave de API' });
+      expect(
+        within(dialog).getByText('¿Estás seguro de que deseas eliminar la clave "Production Key"?')
+      ).toBeInTheDocument();
+      expect(within(dialog).getByText(/Esta acción no se puede deshacer/)).toBeInTheDocument();
+      expect(mockConfirm).not.toHaveBeenCalled();
       const deleteCalls = (global.fetch as jest.Mock).mock.calls.filter(
         ([, opts]: [string, RequestInit]) => opts?.method === 'DELETE'
       );
-      expect(deleteCalls.length).toBe(0);
+      expect(deleteCalls).toHaveLength(0);
+    });
+
+    it('should delete the key when confirmed in the dialog', async () => {
+      mockKeyRequest('DELETE', '/api/settings/api-keys/key-1', () =>
+        jsonResponse({ success: true })
+      );
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Eliminar')[0]);
+      const dialog = screen.getByRole('alertdialog', { name: 'Eliminar Clave de API' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Eliminar' }));
+
+      await waitFor(() => expect(screen.queryByText('Production Key')).not.toBeInTheDocument());
+      expect(global.fetch).toHaveBeenCalledWith('/api/settings/api-keys/key-1', {
+        method: 'DELETE',
+      });
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(toast.success).toHaveBeenCalledWith('Clave eliminada');
+    });
+
+    it('should keep the key when the dialog is cancelled', async () => {
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Eliminar')[0]);
+      await userEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' })
+      );
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByText('Production Key')).toBeInTheDocument();
+      const deleteCalls = (global.fetch as jest.Mock).mock.calls.filter(
+        ([, opts]: [string, RequestInit]) => opts?.method === 'DELETE'
+      );
+      expect(deleteCalls).toHaveLength(0);
+    });
+
+    it('should close the delete dialog with Escape', async () => {
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Eliminar')[0]);
+      await userEvent.keyboard('{Escape}');
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByText('Production Key')).toBeInTheDocument();
+    });
+
+    it('should report delete errors with a toast and keep the key', async () => {
+      mockKeyRequest('DELETE', '/api/settings/api-keys/key-1', () =>
+        jsonResponse({ success: false, error: 'Sin permiso' }, false)
+      );
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Eliminar')[0]);
+      await userEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Eliminar' })
+      );
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Sin permiso'));
+      expect(screen.getByText('Production Key')).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(mockAlert).not.toHaveBeenCalled();
+    });
+
+    it('should report a delete that could not be sent with a toast', async () => {
+      mockKeyRequest('DELETE', '/api/settings/api-keys/key-1', () =>
+        Promise.reject(new Error('network'))
+      );
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Eliminar')[0]);
+      await userEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Eliminar' })
+      );
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Error al eliminar la clave'));
+      expect(mockAlert).not.toHaveBeenCalled();
     });
   });
 
@@ -824,6 +824,34 @@ describe('ApiKeyManagement', () => {
         const activarButtons = screen.getAllByText('Activar');
         expect(activarButtons.length).toBeGreaterThanOrEqual(1);
       });
+    });
+  });
+
+  describe('Toggle errors', () => {
+    it('should report toggle errors with a toast', async () => {
+      mockKeyRequest('PUT', '/api/settings/api-keys/key-1', () =>
+        jsonResponse({ success: false, error: 'Sin permiso' }, false)
+      );
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByText('Desactivar')[0]);
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Sin permiso'));
+      expect(mockAlert).not.toHaveBeenCalled();
+    });
+
+    it('should report a toggle that could not be sent with a toast', async () => {
+      mockKeyRequest('PUT', '/api/settings/api-keys/key-1', () =>
+        Promise.reject(new Error('network'))
+      );
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByText('Desactivar')[0]);
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Error al actualizar la clave')
+      );
+      expect(mockAlert).not.toHaveBeenCalled();
     });
   });
 
