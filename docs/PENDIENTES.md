@@ -2,7 +2,15 @@
 
 Lista viva de lo que falta. Lo más importante va arriba. Cuando algo se cierre, se marca con `[x]`, se anota la fecha y el PR, y se mueve a "Cerrados".
 
-Última actualización: 16/Nov/2026 (v1.13.0 en prod desde el 12/Nov; tandas 4 y 5, #259 a #267, mergeadas a `development` y sin liberar a `main`)
+Última actualización: 10/Dic/2026 (v1.15.0 en prod desde el 17/Nov; tanda 7, #280 a #282, mergeada a `development` el 10/Dic y sin liberar a `main`)
+
+## Seguridad (revisión de prod del 3/Dic)
+
+- [x] **Next.js atrasado en parches de seguridad.** Prod corría `next` 15.5.9; `pnpm audit` reportaba un bypass del middleware (ahí vive la auth) y un RCE en el optimizador de imágenes vía `sharp`. Subido a 15.5.29 con `sharp` 0.35.6 y Node `>=20.9.0`. `pnpm audit --prod` bajó de 247 avisos (7 críticos) a 209 (4 críticos). _PR #281, en `development` desde el 10/Dic; falta el release._
+- [ ] **Rate limiting apagado en prod.** `/api/health` reporta Redis `not_configured`: faltan `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` en Vercel prod, así que el middleware no limita ninguna ruta de API. Es configuración, sin código. Lo hace Emmanuel.
+- [ ] **`jsrsasign` (crítico, 6 avisos).** Entra por el SDK de Kinde (`@kinde-oss/kinde-auth-nextjs` 2.8.0), que lo usa para validar los JWT del login; uno de los avisos es un bypass de verificación de firma, así que está en el camino de las peticiones. Arreglarlo es subir el SDK de Kinde: es código de auth y requiere decisión.
+- [ ] **`jspdf` 4.0.0 (crítico).** Inyección de HTML si texto capturado por el usuario llega a los PDFs. Se arregla con 4.2.1 (versión menor). PR chico, sin decisión.
+- [ ] **Avisos `high` en SDKs de servidor:** `stripe>qs`, `cloudinary>lodash`, `@supabase/realtime-js>ws`, `square>axios/form-data`, `next>postcss`. Revisar cuáles son alcanzables. `nanoid` 5.1.5 tiene avisos pero no es explotable aquí: solo se llama con longitud fija (`src/lib/invitations/invitation-token.ts:107`, `src/lib/setup/setup-token.ts:23`).
 
 ## Prioridad 0: no negociable
 
@@ -64,27 +72,33 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [x] Historia clínica: próxima aplicación, "Agendar seguimiento", fecha opcional y selector de inventario. _PR #250._
 - [x] Consulta muerta de `CONFIRMED` en `api/public/availability`. _PR #251._
 
-**Tanda 4 (no requería decisión):** mergeada el 13/Nov a `development`; falta el release a `main`.
+**Tanda 4 (no requería decisión):** mergeada el 13/Nov y en prod con v1.14.0 desde el 16/Nov.
 - [x] La lista de "hoy" y las estadísticas de citas en la zona de la clínica. La pantalla de inicio del dashboard no calcula cortes por día, así que no aplica. _PR #261._
 - [x] La búsqueda pública de clientes ya no encuentra clientes archivados. _PR #259._
 - [x] `robots.ts` acepta la apex y `www`. _PR #259._
 - [x] E2E: fixture de veterinario sin rol de admin (los 8 tests de acceso por rol ya corren) y clínica con plan CORPORATIVO (`api-keys.spec.ts` sin `if (isVisible)`). _PR #262._
 - [x] Los tests de Stripe usan una llave falsa si no hay una configurada; el pre-commit ya no falla en worktrees. _PR #260._
 
-**Tanda 5 (no requería decisión):** mergeada el 16/Nov a `development`; falta el release a `main`.
+**Tanda 5 (no requería decisión):** mergeada el 16/Nov y en prod con v1.14.0 desde el 16/Nov.
 - [x] La UI de webhooks ya está montada, en su propia pestaña de settings (`?tab=webhooks`) y con el mismo candado de plan que las API keys. _PR #267._
 - [x] El selector de sucursal ya aparece al crear una API key. _PR #264._
 - [x] La reserva pública ya no liga clientes archivados, ni por teléfono ni por correo; si solo coincide con uno archivado, crea un cliente nuevo. _PR #266._
 - [x] `postinstall` con `prisma generate`. La causa: el repo fija `pnpm@10.20.0`, que ignora el build script de `@prisma/client`. _PR #265._
 
-**Tanda 6 (no requería decisión):** mergeada el 17/Nov a `development`; falta el release a `main`.
+**Tanda 6 (no requería decisión):** mergeada el 17/Nov y en prod con v1.15.0 desde el 17/Nov.
 - [x] Webhooks: UI para regenerar el secreto (con confirmación) y para ver los logs de entrega. Los 4 specs de `tests/e2e/settings/webhooks.spec.ts` ya corren sin `test.fixme`. _PR #275._
 - [x] El ping de prueba de un webhook ya actualiza `lastDeliveryAt`, `lastSuccessAt` y `consecutiveFailures`. Un ping fallido sí suma al contador de fallas consecutivas; el ping nunca desactiva el webhook por sí solo. _PR #273._
 - [x] Textos de webhooks con acentos, descripciones de `WEBHOOK_EVENTS` en español, y editar y borrar en modales propios en lugar de `prompt()`, `alert()` y `confirm()`. _PR #275._
 - [x] La lista de clientes similares (`findSimilarCustomers`) ya no incluye archivados. _PR #272._
 - [x] E2E en local: el servidor que levanta Playwright recibe las variables de Upstash en blanco. Si ya hay un dev server arriba en el puerto, Playwright lo reutiliza y el blanco no aplica. _PR #274._
-- [ ] Un test de unit falla a veces en el pre-commit cuando hay varias corridas en paralelo y pasa al reintentar (visto en #264 y #266). Sigue sin identificar. Pista: el hook solo corre los tests relacionados con los archivos cambiados (`jest __tests__/unit --changedSince=HEAD`) y los de #264 y #266 no comparten ninguno, así que probablemente no es un solo test. Hace falta el output de una falla real.
-- [ ] `ApiKeyManagement` todavía usa `alert()` y `confirm()` nativos (salió de #275).
+- [x] Un test de unit fallaba a veces en el pre-commit. Se encontraron dos tests que dependían del orden (`useCurrentLocation.test.ts` y `usePushNotifications.test.ts`: mocks que se quedaban de un test a otro y llamadas sin esperar). El hook ahora solo corre los tests relacionados con lo que cambió y, si falla, guarda el output en `<git-dir>/pre-commit-jest-failures.log`. No es seguro que fuera la falla de #264 y #266: lo más probable es que fuera presión de recursos, antes del tope de 2 workers de #279. _PR #282, 10/Dic._
+- [x] `ApiKeyManagement` ya no usa `alert()`, `confirm()` ni `prompt()`: modales `EditApiKeyModal` y `DeleteApiKeyDialog` y toasts, como en #275. _PR #280, 10/Dic._
+
+**Tanda 7 (no requería decisión):** mergeada el 10/Dic a `development` (#281, #280, #282); falta el release a `main`. Lo que salió de su revisión:
+- [ ] Tests unitarios faltantes en #280: cerrar el modal sin cambiar el nombre, Escape con una petición en curso y el texto del botón "Desactivar" después de un error.
+- [ ] `useCurrentLocation` vuelve a pedir `/api/locations` cada vez que cambia la sucursal, porque `fetchLocations` depende de `currentLocation` (`src/hooks/useCurrentLocation.ts:107`). Una petición de más; no rompe nada.
+- [ ] Tests sensibles a carga que pueden fallar en CI con la máquina ocupada: `__tests__/unit/lib/auth.test.ts:234` (menos de 1 ms), `__tests__/unit/api/reports/location.test.ts:386-404` (1,000 iteraciones en menos de 10 ms) y `__tests__/unit/performance/performance.test.ts` (50-200 ms).
+- [ ] El pre-commit reescribe `.env.local` con URLs de localhost (`scripts/env-config.mjs localhost`) en cada commit. En los worktrees no importa porque está en `.gitignore`, pero sorprende.
 
 **Requiere decisión (💳 cobro/permisos, 🗄 esquema):**
 - [ ] 💳 Cambiar de plan cancela la suscripción antes de cobrar la nueva.
@@ -118,6 +132,7 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [x] **El formulario de citas se prellena con la hora actual.** `AppointmentForm.tsx` deja guardar sin elegir un horario y el server acepta fechas pasadas. Las dos citas reales que hay en prod quedaron en el pasado. _Resuelto en el PR de P0 (12/Nov)._
   - **Fix:** obligar a elegir un horario y, para fechas pasadas, mostrar una advertencia en vez de bloquear.
   - **Limpieza:** `validateAppointmentTime` (`src/lib/validations/appointments.ts`) es código muerto: hay que borrarlo o usarlo.
+- [ ] **CocodogLT: cupón de un mes.** La clínica abrió el checkout dos veces el 2/Dic y no pagó. El 3/Dic se cambió su país y moneda de cobro a DO/USD y se aprobó un cupón en Stripe live: 35 USD de descuento, una sola vez, un solo uso, restringido a su cliente de Stripe. No se creó porque el MCP de Stripe no tenía permiso de escritura.
 - [ ] **Regreso después del día 0.** Los tenants que activan (cliente + mascota + cita) no vuelven al día siguiente. Para cada alta nueva que active: contacto personal.
 
 ## Decisiones pendientes (salieron del PR de P0)
@@ -142,7 +157,7 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 
 ## Prioridad 2
 
-- [ ] **Webhook de Resend** para llenar `EmailLog.deliveredAt`. Hoy no sabemos si los correos llegan ni si los abren.
+- [ ] **Webhook de Resend** para llenar `EmailLog.deliveredAt`. Hoy no sabemos si los correos llegan ni si los abren. El código ya existe (`src/app/api/webhooks/resend/route.ts`, verifica la firma de Svix y procesa `email.delivered`, `email.bounced` y `email.complained`). Falta darlo de alta en el dashboard de Resend con `https://www.vetify.pro/api/webhooks/resend` y poner `RESEND_WEBHOOK_SECRET` en Vercel prod. Lo hace Emmanuel.
 - [ ] **Tenants con el trial vencido que siguen en `TRIALING`** (24 de 31 al 11/Nov). El acceso se calcula por fecha, así que no los deja pasar, pero las métricas salen sucias. Hacer el backfill o el cambio de status.
 - [ ] **Stripe:** rotar las llaves.
 
