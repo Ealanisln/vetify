@@ -23,7 +23,7 @@ Vetify is a multi-tenant SaaS platform for veterinary practice management built 
 - Build: `pnpm build`
 
 Required versions:
-- Node.js >= 20.0.0
+- Node.js >= 20.9.0 (required by sharp 0.35)
 - pnpm 10.20.0 (pinned in `packageManager`)
 
 ## Common Commands
