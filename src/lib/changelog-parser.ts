@@ -54,7 +54,7 @@ export function parseChangelog(content: string): ChangelogEntry[] {
     const categoryMappings: { key: keyof typeof entry.categories; patterns: string[] }[] = [
       { key: 'added', patterns: ['Added', 'Agregado'] },
       { key: 'fixed', patterns: ['Fixed', 'Corregido'] },
-      { key: 'changed', patterns: ['Changed', 'Modificado'] },
+      { key: 'changed', patterns: ['Changed', 'Modificado', 'Cambiado'] },
       { key: 'security', patterns: ['Security', 'Seguridad'] },
     ];
 
