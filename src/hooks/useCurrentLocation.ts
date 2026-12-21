@@ -24,6 +24,16 @@ export function useCurrentLocation() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // Mirror of currentLocation for fetchLocations. Reading the state there would
+  // make the selection a dependency of the fetch, so every switch would request
+  // /api/locations again. Written only through selectLocation, in the same call
+  // as the state, so a response that arrives later always sees the latest choice.
+  const currentLocationRef = useRef<Location | null>(null);
+
+  const selectLocation = useCallback((location: Location | null) => {
+    currentLocationRef.current = location;
+    setCurrentLocation(location);
+  }, []);
 
   // Fetch available locations
   const fetchLocations = useCallback(async () => {
@@ -50,12 +60,12 @@ export function useCurrentLocation() {
       setError(null);
 
       // If no current location is set, set it to the primary or first location
-      if (currentLocation === null && locations.length > 0) {
+      if (currentLocationRef.current === null && locations.length > 0) {
         const storedLocationId = localStorage.getItem('currentLocationId');
 
         // Check if "all locations" was previously selected
         if (storedLocationId === 'all') {
-          setCurrentLocation(null);
+          selectLocation(null);
           return;
         }
 
@@ -89,7 +99,7 @@ export function useCurrentLocation() {
         }
 
         if (locationToSet) {
-          setCurrentLocation(locationToSet);
+          selectLocation(locationToSet);
           // Update localStorage with validated location
           localStorage.setItem('currentLocationId', locationToSet.id);
         }
@@ -104,7 +114,7 @@ export function useCurrentLocation() {
     } finally {
       setIsLoading(false);
     }
-  }, [currentLocation]);
+  }, [selectLocation]);
 
   // Initial load
   useEffect(() => {
@@ -122,18 +132,18 @@ export function useCurrentLocation() {
   const switchLocation = useCallback((locationId: string) => {
     const location = availableLocations.find((loc) => loc.id === locationId);
     if (location) {
-      setCurrentLocation(location);
+      selectLocation(location);
       localStorage.setItem('currentLocationId', location.id);
       // Optionally trigger a page reload or update other contexts
       // window.location.reload(); // Uncomment if needed
     }
-  }, [availableLocations]);
+  }, [availableLocations, selectLocation]);
 
   // Switch to "All Locations" view (for admins)
   const switchToAllLocations = useCallback(() => {
-    setCurrentLocation(null);
+    selectLocation(null);
     localStorage.setItem('currentLocationId', 'all');
-  }, []);
+  }, [selectLocation]);
 
   // Refresh locations list
   const refreshLocations = useCallback(async () => {
