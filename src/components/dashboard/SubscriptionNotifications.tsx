@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useSubscription } from '../../hooks/useSubscription';
 import { Card } from '../ui/card';
 import { Button } from '../ui/button';
@@ -22,7 +23,8 @@ import type { Tenant } from '@prisma/client';
 import { format, differenceInCalendarDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { calculateTrialDaysRemaining } from '../../lib/trial/utils';
-import { resolveCheckoutPlanKey } from '../../lib/pricing-config';
+import { redirectToCustomerPortal } from '../../lib/payments/actions';
+import { formatClinicDeadline } from '../../lib/subscription/display';
 import { TRIAL_WARNING_DAYS, STORAGE_TTL_NOTIFICATION_DISMISSAL } from '../../lib/constants';
 import {
   setWithExpiry,
@@ -35,6 +37,7 @@ interface SubscriptionNotificationsProps {
 }
 
 export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsProps) {
+  const router = useRouter();
   const [isDismissed, setIsDismissed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -44,6 +47,7 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
     isPastDue,
     isCanceled,
     isPaidSubscriptionExpired,
+    paymentGraceEndsAt,
     planName,
     subscriptionEndsAt
   } = useSubscription(tenant);
@@ -108,9 +112,24 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
         buttonText: 'Renovar Subscripción',
         link: '/precios'
       };
+    } else if (isPastDue && paymentGraceEndsAt) {
+      // Failed payment, still inside the 7-day grace period: full access,
+      // with the date it ends on the clinic's own calendar.
+      return {
+        type: 'payment-grace' as const,
+        icon: AlertTriangle,
+        title: 'No pudimos cobrar tu suscripción',
+        description: `El pago de tu suscripción falló. Conservas el acceso completo hasta el ${formatClinicDeadline(paymentGraceEndsAt, tenant)}. Actualiza tu método de pago para no perderlo.`,
+        bgColor: 'bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-700',
+        textColor: 'text-orange-800 dark:text-orange-400',
+        iconColor: 'text-orange-600 dark:text-orange-400',
+        buttonColor: 'bg-orange-600 hover:bg-orange-700',
+        buttonText: 'Actualizar método de pago',
+        link: '/dashboard/settings?tab=subscription'
+      };
     } else if (isPastDue) {
       return {
-        type: 'danger' as const,
+        type: 'past-due' as const,
         icon: AlertTriangle,
         title: '⚠️ Pago Vencido',
         description: 'Tu subscripción tiene un pago pendiente. Actualiza tu método de pago para continuar.',
@@ -119,7 +138,7 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
         iconColor: 'text-red-600 dark:text-red-400',
         buttonColor: 'bg-red-600 hover:bg-red-700',
         buttonText: 'Actualizar Pago',
-        link: '/dashboard/settings?section=subscription'
+        link: '/dashboard/settings?tab=subscription'
       };
     } else if (isCanceled) {
       return {
@@ -180,66 +199,40 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
 
   const config = getNotificationConfig();
 
-  if (!config || isDismissed) return null;
+  // A failed payment has a deadline: the notice stays until it is solved.
+  const isPaymentNotice = config?.type === 'payment-grace' || config?.type === 'past-due';
+
+  if (!config || (isDismissed && !isPaymentNotice)) return null;
 
   const Icon = config.icon;
 
   const handleAction = async () => {
-    // CRITICAL FIX: If trial expired, go directly to Stripe checkout
-    if (config.type === 'trial-expired') {
+    // Failed payment: straight to the Stripe portal, where the card is updated
+    if (config.type === 'payment-grace' || config.type === 'past-due') {
       setIsLoading(true);
       try {
-        // Use the plan that the user selected during onboarding
-        // Server will resolve the correct price ID based on environment (LIVE/TEST)
-        const userPlanKey = resolveCheckoutPlanKey(tenant);
-
-        const response = await fetch('/api/checkout', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            planKey: userPlanKey,
-            billingInterval: 'monthly'
-          }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-
-          if (errorData.redirectUrl) {
-            window.location.href = errorData.redirectUrl;
-            return;
-          }
-
-          throw new Error(errorData.error || `Error ${response.status}: ${response.statusText}`);
-        }
-
-        const data = await response.json();
-
-        if (data.url) {
-          window.location.href = data.url;
-        } else {
-          throw new Error('No se recibió URL de checkout');
-        }
+        window.location.href = await redirectToCustomerPortal();
       } catch (error) {
-        console.error('Error al crear sesión de checkout:', error);
+        console.error('Error al abrir el portal de cliente:', error);
         setIsLoading(false);
-        // Fallback to pricing page if checkout fails
-        window.location.href = config.link;
+        // Fallback: the subscription settings have the same portal button
+        router.push(config.link);
       }
       return;
     }
 
-    // For other types, redirect to the configured link
-    window.location.href = config.link;
+    // Everything else goes to its link. An expired trial lands on /precios,
+    // where every plan can be chosen: signup stores PROFESIONAL by default,
+    // so a checkout opened from here would offer Profesional without ever
+    // showing the cheaper plan.
+    router.push(config.link);
   };
 
   return (
     <Card className={`${config.bgColor} border-2 p-4 md:p-6 shadow-lg`}>
       <div className="flex flex-col sm:flex-row items-start gap-3 sm:gap-4">
         <div className="flex-shrink-0">
-          <div className={`p-2 md:p-3 rounded-full bg-white/80 ${config.iconColor}`}>
+          <div className={`p-2 md:p-3 rounded-full bg-white/80 dark:bg-gray-800/80 ${config.iconColor}`}>
             <Icon className="h-5 w-5 md:h-6 md:w-6" />
           </div>
         </div>
@@ -260,13 +253,15 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
                   {planName}
                 </Badge>
               )}
-              <button
-                onClick={handleDismiss}
-                className={`p-1 rounded-full hover:bg-white/20 transition-colors ${config.textColor}`}
-                aria-label="Cerrar notificación"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              {!isPaymentNotice && (
+                <button
+                  onClick={handleDismiss}
+                  className={`p-1 rounded-full hover:bg-white/20 transition-colors ${config.textColor}`}
+                  aria-label="Cerrar notificación"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
           </div>
 

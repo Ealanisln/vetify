@@ -204,6 +204,39 @@ describe('useSubscription', () => {
       expect(result.current.hasActiveSubscription).toBe(false);
     });
 
+    it('should keep hasActiveSubscription true for PAST_DUE inside the payment grace period', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const periodStart = new Date(Date.now() - 2 * DAY);
+      const tenant = Object.assign(createMockTenant({ subscriptionStatus: 'PAST_DUE' }), {
+        tenantSubscription: { currentPeriodStart: periodStart },
+      });
+      const { result } = renderHook(() => useSubscription(tenant));
+
+      expect(result.current.hasActiveSubscription).toBe(true);
+      expect(result.current.isInPaymentGrace).toBe(true);
+      expect(result.current.paymentGraceEndsAt?.getTime()).toBe(periodStart.getTime() + 7 * DAY);
+      expect(result.current.needsPayment).toBe(true);
+    });
+
+    it('should report no payment grace once the 7 days are over', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const tenant = Object.assign(createMockTenant({ subscriptionStatus: 'PAST_DUE' }), {
+        tenantSubscription: { currentPeriodStart: new Date(Date.now() - 8 * DAY) },
+      });
+      const { result } = renderHook(() => useSubscription(tenant));
+
+      expect(result.current.hasActiveSubscription).toBe(false);
+      expect(result.current.isInPaymentGrace).toBe(false);
+      expect(result.current.paymentGraceEndsAt).toBeNull();
+    });
+
+    it('should report no payment grace for an ACTIVE subscription', () => {
+      const { result } = renderHook(() => useSubscription(createMockTenant()));
+
+      expect(result.current.isInPaymentGrace).toBe(false);
+      expect(result.current.paymentGraceEndsAt).toBeNull();
+    });
+
     it('should return hasActiveSubscription false for CANCELED status', () => {
       const tenant = createMockTenant({ subscriptionStatus: 'CANCELED' });
       const { result } = renderHook(() => useSubscription(tenant));

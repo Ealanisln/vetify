@@ -6,6 +6,7 @@ import { UserWithTenant } from "@/types";
 import { prisma } from "./prisma";
 import type { StaffPositionType } from "./staff-positions";
 import { SubscriptionRequiredError } from "./subscription/subscription-required-error";
+import { hasSubscriptionAccess, type SubscriptionAccessTenant } from "./subscription/access";
 
 export { SubscriptionRequiredError };
 
@@ -111,54 +112,13 @@ export async function getAuthenticatedUserWithOptionalTenant() {
 }
 
 /**
- * Check if tenant has an active subscription or valid trial period
+ * Check if tenant has an active subscription, a valid trial period, or is
+ * inside the 7-day grace period after a failed payment (PAST_DUE).
+ * The rule lives in subscription/access.ts so every guard shares it.
  * @returns true if tenant can access premium features, false otherwise
  */
-export function hasActiveSubscription(tenant: {
-  subscriptionStatus: string;
-  isTrialPeriod: boolean;
-  trialEndsAt: Date | string | null;
-  subscriptionEndsAt?: Date | string | null;
-}): boolean {
-  // Has active paid subscription (not in trial)
-  if (tenant.subscriptionStatus === 'ACTIVE' && !tenant.isTrialPeriod) {
-    // SECURITY FIX: Also verify the subscription period hasn't expired.
-    // If webhooks fail, subscriptionStatus stays ACTIVE in the DB even after
-    // the subscription expires in Stripe. Adding a 7-day grace period to
-    // account for Stripe retry cycles before cutting access.
-    if (tenant.subscriptionEndsAt) {
-      const endsAt = new Date(tenant.subscriptionEndsAt);
-      const now = new Date();
-      const gracePeriodMs = 7 * 24 * 60 * 60 * 1000; // 7 days
-      if (endsAt.getTime() + gracePeriodMs < now.getTime()) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  // Stripe trial period - subscription exists with TRIALING status and valid end date
-  // This handles Stripe-managed trials (e.g., 6-month free trial on a paid plan)
-  // which are different from Vetify's built-in trial (tracked by trialEndsAt)
-  if (tenant.subscriptionStatus === 'TRIALING' && tenant.subscriptionEndsAt) {
-    const endsAt = new Date(tenant.subscriptionEndsAt);
-    if (endsAt > new Date()) {
-      return true;
-    }
-  }
-
-  // Vetify built-in trial period - check if trial has expired
-  if (tenant.isTrialPeriod && tenant.trialEndsAt) {
-    const trialEnd = new Date(tenant.trialEndsAt);
-    const now = new Date();
-
-    // Trial is still valid if trialEndsAt is in the future
-    if (trialEnd > now && tenant.subscriptionStatus === 'TRIALING') {
-      return true;
-    }
-  }
-
-  return false;
+export function hasActiveSubscription(tenant: SubscriptionAccessTenant): boolean {
+  return hasSubscriptionAccess(tenant);
 }
 
 /**

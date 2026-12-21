@@ -1,11 +1,15 @@
 'use client';
 
 import type { Tenant } from '@prisma/client';
+import { getPastDueGrace, isPaidSubscriptionStale } from '../lib/subscription/access';
 
 // The tenant coming from requireAuth/requirePermission includes the
 // TenantSubscription relation; Prisma's base Tenant type does not.
 export type TenantWithSubscriptionFlags = Tenant & {
-  tenantSubscription?: { cancelAtPeriodEnd?: boolean } | null;
+  tenantSubscription?: {
+    cancelAtPeriodEnd?: boolean;
+    currentPeriodStart?: Date | string | null;
+  } | null;
 };
 
 export function useSubscription(tenant: TenantWithSubscriptionFlags | null) {
@@ -25,17 +29,13 @@ export function useSubscription(tenant: TenantWithSubscriptionFlags | null) {
       ? tenant.trialEndsAt
       : tenant.subscriptionEndsAt;
 
-  // Check if a paid subscription (status ACTIVE, not trial) has expired beyond the 7-day grace period.
-  // This mirrors the server-side check in auth.ts hasActiveSubscription().
-  const isPaidSubscriptionExpired = (() => {
-    if (!tenant || tenant.isTrialPeriod) return false;
-    if (tenant.subscriptionStatus !== 'ACTIVE') return false;
-    if (!tenant.subscriptionEndsAt) return false;
-    const endsAt = new Date(tenant.subscriptionEndsAt);
-    const now = new Date();
-    const gracePeriodMs = 7 * 24 * 60 * 60 * 1000; // 7 days
-    return endsAt.getTime() + gracePeriodMs < now.getTime();
-  })();
+  // Same rule the server guards use (subscription/access.ts): a paid ACTIVE
+  // subscription is expired once its period ended more than 7 days ago.
+  const isPaidSubscriptionExpired = tenant ? isPaidSubscriptionStale(tenant) : false;
+
+  // After a failed payment (PAST_DUE) the clinic keeps access for 7 days.
+  const paymentGrace = tenant ? getPastDueGrace(tenant) : null;
+  const isInPaymentGrace = paymentGrace?.isActive === true;
 
   // Stripe keeps the subscription ACTIVE with cancel_at_period_end=true until
   // the period ends; surface that window so the UI can show it before the
@@ -53,7 +53,9 @@ export function useSubscription(tenant: TenantWithSubscriptionFlags | null) {
     planName,
     subscriptionEndsAt,
     isPaidSubscriptionExpired,
-    hasActiveSubscription: (isActive && !isPaidSubscriptionExpired) || isTrialing,
+    isInPaymentGrace,
+    paymentGraceEndsAt: isInPaymentGrace && paymentGrace ? paymentGrace.endsAt : null,
+    hasActiveSubscription: (isActive && !isPaidSubscriptionExpired) || isTrialing || isInPaymentGrace,
     needsPayment: isPastDue || isCanceled,
     isInTrial: isTrialing && tenant?.isTrialPeriod,
     subscriptionStatus: tenant?.subscriptionStatus || 'INACTIVE'

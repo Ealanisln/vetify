@@ -242,6 +242,33 @@ describe('Auth Subscription Functions', () => {
         expect(hasActiveSubscription(tenant)).toBe(false);
       });
 
+      it('should keep access for PAST_DUE within 7 days of the failed renewal', () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const tenant = {
+          subscriptionStatus: 'PAST_DUE',
+          isTrialPeriod: false,
+          trialEndsAt: null,
+          // Stripe already moved the period forward before the charge failed
+          subscriptionEndsAt: new Date(Date.now() + 27 * DAY),
+          tenantSubscription: { currentPeriodStart: new Date(Date.now() - 3 * DAY) },
+        };
+
+        expect(hasActiveSubscription(tenant)).toBe(true);
+      });
+
+      it('should cut access for PAST_DUE more than 7 days after the failed renewal', () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const tenant = {
+          subscriptionStatus: 'PAST_DUE',
+          isTrialPeriod: false,
+          trialEndsAt: null,
+          subscriptionEndsAt: new Date(Date.now() + 22 * DAY),
+          tenantSubscription: { currentPeriodStart: new Date(Date.now() - 8 * DAY) },
+        };
+
+        expect(hasActiveSubscription(tenant)).toBe(false);
+      });
+
       it('should return false for UNPAID status', () => {
         const tenant = {
           subscriptionStatus: 'UNPAID',

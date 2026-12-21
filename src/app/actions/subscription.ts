@@ -3,6 +3,7 @@
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { prisma } from '@/lib/prisma';
 import { calculateTrialStatus } from '@/lib/trial/utils';
+import { hasPaidSubscriptionAccess } from '@/lib/subscription/access';
 
 export interface SubscriptionStatus {
   isActive: boolean;
@@ -54,17 +55,8 @@ export async function getSubscriptionStatus(): Promise<SubscriptionStatus | null
     const tenant = dbUser.tenant;
     const subscription = tenant.tenantSubscription;
 
-    // Check if has active paid subscription
-    // SECURITY FIX: Also check subscriptionEndsAt to catch stale status from failed webhooks
-    let hasActiveSubscription = tenant.subscriptionStatus === 'ACTIVE' && !tenant.isTrialPeriod;
-    if (hasActiveSubscription && tenant.subscriptionEndsAt) {
-      const endsAt = new Date(tenant.subscriptionEndsAt);
-      const now = new Date();
-      const gracePeriodMs = 7 * 24 * 60 * 60 * 1000; // 7 days
-      if (endsAt.getTime() + gracePeriodMs < now.getTime()) {
-        hasActiveSubscription = false;
-      }
-    }
+    // Paid access: ACTIVE and not stale, or PAST_DUE inside the payment grace period
+    const hasActiveSubscription = hasPaidSubscriptionAccess(tenant);
 
     // Calculate trial status if in trial period
     let daysRemaining: number | null = null;
