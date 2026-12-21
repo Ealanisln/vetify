@@ -6,6 +6,7 @@ settings:
 
 overrides:
   jose: ^4.15.5
+  jsrsasign: ^11.1.5
   next>postcss: ^8.5.23
   '@types/react': 19.1.8
   '@types/react-dom': 19.1.6
@@ -5207,8 +5208,8 @@ packages:
   jspdf@4.2.1:
     resolution: {integrity: sha512-YyAXyvnmjTbR4bHQRLzex3CuINCDlQnBqoSYyjJwTP2x9jDLuKDzy7aKUl0hgx3uhcl7xzg32agn5vlie6HIlQ==}
 
-  jsrsasign@11.1.0:
-    resolution: {integrity: sha512-Ov74K9GihaK9/9WncTe1mPmvrO7Py665TUfUKvraXBpu+xcTWitrtuOwcjf4KMU9maPaYn0OuaWy0HOzy/GBXg==}
+  jsrsasign@11.1.5:
+    resolution: {integrity: sha512-i6mAjey0/4UQmlOaNS2vROl8EkWV8Ei436reJAby2OPQ3lF6uXSs1VYpnM8hndmmCMFIzNc04Uw2GF+0JVLFbg==}
     deprecated: This package is no longer maintained.
 
   jsx-ast-utils@3.3.5:
@@ -8941,7 +8942,7 @@ snapshots:
   '@kinde/jwt-validator@0.4.0':
     dependencies:
       '@kinde/jwt-decoder': 0.2.0
-      jsrsasign: 11.1.0
+      jsrsasign: 11.1.5
 
   '@mswjs/interceptors@0.39.6':
     dependencies:
@@ -12994,7 +12995,7 @@ snapshots:
       dompurify: 3.5.2
       html2canvas: 1.4.1
 
-  jsrsasign@11.1.0: {}
+  jsrsasign@11.1.5: {}
 
   jsx-ast-utils@3.3.5:
     dependencies:
