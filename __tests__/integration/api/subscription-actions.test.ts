@@ -82,6 +82,10 @@ describe('Subscription Server Actions Integration Tests', () => {
     mockIsAuthenticated.mockResolvedValue(true);
     mockGetUser.mockResolvedValue({ id: 'kinde-user-1' });
     jest.spyOn(console, 'log').mockImplementation();
+
+    // The signed-in user is the clinic owner (its first user): fixtures carry
+    // no staff row, and only the owner may use a clinic without one
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'user-1' } as any);
     jest.spyOn(console, 'error').mockImplementation();
   });
 

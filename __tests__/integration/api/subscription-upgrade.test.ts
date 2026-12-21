@@ -103,6 +103,10 @@ describe('Subscription Upgrade API Integration Tests', () => {
     mockTenant = createTestTenantWithSubscription();
     mockUser = createTestUser({ tenantId: mockTenant.id });
 
+    // The signed-in user is the clinic owner (its first user): fixtures carry
+    // no staff row, and only the owner may use a clinic without one
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'user-1' } as any);
+
     // Default: authenticated user
     mockIsAuthenticated.mockResolvedValue(true);
     mockGetUser.mockResolvedValue({
