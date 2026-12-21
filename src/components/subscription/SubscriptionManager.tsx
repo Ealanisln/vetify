@@ -19,7 +19,7 @@ import {
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { resolveCheckoutPlanKey } from '../../lib/pricing-config';
-import { getPlanDisplay } from '../../lib/subscription/display';
+import { formatClinicDeadline, getPlanDisplay } from '../../lib/subscription/display';
 import { toast } from 'sonner';
 
 interface SubscriptionManagerProps {
@@ -42,6 +42,7 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
     isPaidSubscriptionExpired,
     needsPayment,
     isInTrial,
+    paymentGraceEndsAt,
     subscriptionStatus
   } = useSubscription(tenant);
 
@@ -239,9 +240,11 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
       case 'PAST_DUE':
         return {
           icon: AlertTriangle,
-          color: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+          color: 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-950/30 dark:text-yellow-300 dark:border-yellow-800',
           text: 'Pago Vencido',
-          description: 'Se requiere actualizar el método de pago'
+          description: paymentGraceEndsAt
+            ? 'No pudimos cobrar tu suscripción. Actualiza tu método de pago.'
+            : 'Se requiere actualizar el método de pago'
         };
       case 'CANCELED':
         return {
@@ -429,7 +432,15 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
                     {isPastDue ? 'Pago Requerido' : 'Subscripción Cancelada'}
                   </p>
                   <p className="text-xs text-yellow-700 dark:text-yellow-300 mt-1">
-                    {isPastDue
+                    {isPastDue && paymentGraceEndsAt ? (
+                      <>
+                        El pago de tu suscripción falló. Conservas el acceso completo hasta el{' '}
+                        <span className="font-semibold">
+                          {formatClinicDeadline(paymentGraceEndsAt, tenant)}
+                        </span>
+                        . Actualiza tu método de pago para no perderlo.
+                      </>
+                    ) : isPastDue
                       ? 'Actualiza tu método de pago para evitar la interrupción del servicio'
                       : 'Tu subscripción ha sido cancelada. Reactiva para continuar usando todas las funciones'
                     }

@@ -224,6 +224,53 @@ describe('Subscription Server Actions Integration Tests', () => {
       });
     });
 
+    describe('Payment Grace Period', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+
+      it('should stay active for PAST_DUE within 7 days of the failed renewal', async () => {
+        const user = createMockUser();
+        user.tenant.subscriptionStatus = 'PAST_DUE';
+        user.tenant.tenantSubscription = createMockTenantSubscription({
+          status: 'PAST_DUE',
+          currentPeriodStart: new Date(Date.now() - 2 * DAY),
+        });
+        prismaMock.user.findUnique.mockResolvedValue(user as any);
+
+        const result = await getSubscriptionStatus();
+
+        expect(result?.isActive).toBe(true);
+        expect(result?.status).toBe('PAST_DUE');
+      });
+
+      it('should be inactive for PAST_DUE after the 7 days', async () => {
+        const user = createMockUser();
+        user.tenant.subscriptionStatus = 'PAST_DUE';
+        user.tenant.tenantSubscription = createMockTenantSubscription({
+          status: 'PAST_DUE',
+          currentPeriodStart: new Date(Date.now() - 8 * DAY),
+        });
+        prismaMock.user.findUnique.mockResolvedValue(user as any);
+
+        const result = await getSubscriptionStatus();
+
+        expect(result?.isActive).toBe(false);
+      });
+
+      it('should give UNPAID no grace', async () => {
+        const user = createMockUser();
+        user.tenant.subscriptionStatus = 'UNPAID';
+        user.tenant.tenantSubscription = createMockTenantSubscription({
+          status: 'UNPAID',
+          currentPeriodStart: new Date(Date.now() - 2 * DAY),
+        });
+        prismaMock.user.findUnique.mockResolvedValue(user as any);
+
+        const result = await getSubscriptionStatus();
+
+        expect(result?.isActive).toBe(false);
+      });
+    });
+
     describe('Edge Cases', () => {
       it('should use tenant planName when subscription plan is missing', async () => {
         const user = createMockUser();

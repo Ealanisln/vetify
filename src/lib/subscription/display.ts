@@ -6,6 +6,19 @@
  * tenant.planName, /precios read planKey), so a trial tenant saw
  * "Plan Básico", "Sin plan activo" and "TU PLAN ACTUAL" at the same time.
  */
+import { formatInTimeZone } from 'date-fns-tz';
+import { es } from 'date-fns/locale';
+import { getClinicTimeZone, type ClinicTimeZoneSource } from '../clinic-timezone';
+
+/**
+ * A deadline as the clinic reads it on its own calendar, e.g.
+ * "24 de diciembre de 2026". Formatting in the clinic's time zone (not the
+ * server's or the browser's) keeps the server render and the client render
+ * identical and avoids showing the day after the access really ends.
+ */
+export function formatClinicDeadline(date: Date | string, clinic: ClinicTimeZoneSource | null | undefined): string {
+  return formatInTimeZone(new Date(date), getClinicTimeZone(clinic), "d 'de' MMMM 'de' yyyy", { locale: es });
+}
 
 export type PlanDisplayState = 'PAID' | 'TRIAL' | 'TRIAL_EXPIRED' | 'NONE';
 

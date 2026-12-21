@@ -72,3 +72,49 @@ describe('SubscriptionManager — scheduled cancellation state', () => {
     expect(screen.queryByText('Activa')).not.toBeInTheDocument();
   });
 });
+
+describe('SubscriptionManager — payment grace period', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const NOW = new Date('2026-12-21T18:00:00.000Z');
+  // Charge was due 2026-12-18 03:00 UTC: access ends 2026-12-25 03:00 UTC,
+  // December 24 (21:00) in Mexico City.
+  const periodStart = new Date('2026-12-18T03:00:00.000Z');
+
+  const pastDueTenant = (currentPeriodStart: Date) =>
+    Object.assign(
+      createMockTenant({
+        subscriptionStatus: 'PAST_DUE',
+        subscriptionEndsAt: new Date(currentPeriodStart.getTime() + 30 * DAY),
+        countryCode: 'MX',
+      }),
+      { tenantSubscription: { cancelAtPeriodEnd: false, currentPeriodStart } }
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers({ now: NOW, doNotFake: ['setTimeout', 'setInterval', 'queueMicrotask', 'nextTick'] });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('tells the clinic until when it keeps access and offers the payment portal', () => {
+    render(<SubscriptionManager tenant={pastDueTenant(periodStart)} isActiveSubscription={true} />);
+
+    expect(screen.getByRole('heading', { name: 'Pago Vencido' })).toBeInTheDocument();
+    expect(screen.getByText(/Conservas el acceso completo hasta el/)).toBeInTheDocument();
+    expect(screen.getByText('24 de diciembre de 2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Actualizar Pago/ })).toBeInTheDocument();
+  });
+
+  it('shows no deadline once the 7 days are over', () => {
+    const longAgo = new Date(NOW.getTime() - 8 * DAY);
+
+    render(<SubscriptionManager tenant={pastDueTenant(longAgo)} isActiveSubscription={false} />);
+
+    expect(screen.getByRole('heading', { name: 'Pago Vencido' })).toBeInTheDocument();
+    expect(screen.queryByText(/Conservas el acceso completo hasta el/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Actualizar Pago/ })).toBeInTheDocument();
+  });
+});
