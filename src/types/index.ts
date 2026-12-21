@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma';
+import type { ClinicAccess } from '../lib/staff-access';
 
 // Pet Enum Types
 export type PetSpecies = 'dog' | 'cat' | 'bird' | 'rabbit' | 'other';
@@ -22,6 +23,8 @@ export const PET_GENDER_MAP: Record<PetGender, string> = {
 
 export type UserWithTenant = NonNullable<Awaited<ReturnType<typeof prisma.user.findUnique>>> & {
   tenant: TenantWithPlan | null;
+  /** Resolved by findOrCreateUser / findUserById together with the tenant. */
+  clinicAccess?: ClinicAccess;
 };
 
 export type TenantWithPlan = NonNullable<Awaited<ReturnType<typeof prisma.tenant.findUnique>>> & {

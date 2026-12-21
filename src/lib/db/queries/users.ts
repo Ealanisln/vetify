@@ -2,6 +2,84 @@ import { prisma } from '../../prisma';
 import { serializeUser } from '../../serializers';
 import { UserWithTenant } from "@/types";
 import { getPendingInvitationByEmail, acceptInvitation } from '@/lib/invitations/invitation-token';
+import type { ClinicAccess, ClinicStaff } from '@/lib/staff-access';
+
+/**
+ * Tenant, plan and the user's own Staff row in that tenant, in one query.
+ * The staff row rides along so access to the clinic is decided without a
+ * second query on every request.
+ */
+function clinicUserInclude(userId: string) {
+  return {
+    tenant: {
+      include: {
+        tenantSubscription: {
+          include: { plan: true }
+        },
+        staff: {
+          where: { userId },
+          select: {
+            id: true,
+            name: true,
+            position: true,
+            email: true,
+            isActive: true,
+            tenantId: true,
+          },
+          take: 1,
+        },
+      }
+    }
+  };
+}
+
+/**
+ * The clinic owner is its first user: the one who created it at onboarding.
+ */
+export async function getTenantOwnerId(tenantId: string): Promise<string | null> {
+  const firstUser = await prisma.user.findFirst({
+    where: { tenantId },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+
+  return firstUser?.id ?? null;
+}
+
+type ClinicUserRow = {
+  id: string;
+  tenant: ({ id: string; staff?: ClinicStaff[] } & Record<string, unknown>) | null;
+} & Record<string, unknown>;
+
+/**
+ * Decide whether the user may use the clinic they are linked to and move the
+ * staff row out of the tenant object (the tenant is passed to client
+ * components as is).
+ *
+ * - Active staff row: access, no extra query.
+ * - Inactive or missing staff row: access only for the clinic owner. This is
+ *   the one case that costs an extra query.
+ */
+async function withClinicAccess<T extends ClinicUserRow>(
+  user: T
+): Promise<T & { clinicAccess: ClinicAccess }> {
+  if (!user.tenant) {
+    return { ...user, clinicAccess: { staff: null, isOwner: null, denied: null } };
+  }
+
+  const { staff: staffRows, ...tenant } = user.tenant;
+  const staff = staffRows?.[0] ?? null;
+  const withoutStaff = { ...user, tenant };
+
+  if (staff?.isActive) {
+    return { ...withoutStaff, clinicAccess: { staff, isOwner: null, denied: null } };
+  }
+
+  const isOwner = (await getTenantOwnerId(user.tenant.id)) === user.id;
+  const denied = isOwner ? null : staff ? 'INACTIVE' : 'REMOVED';
+
+  return { ...withoutStaff, clinicAccess: { staff, isOwner, denied } };
+}
 
 /**
  * Auto-accept a pending invitation for a user.
@@ -28,15 +106,7 @@ async function autoAcceptPendingInvitation(userId: string, email: string) {
 
     return prisma.user.findUnique({
       where: { id: userId },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: { plan: true }
-            }
-          }
-        }
-      }
+      include: clinicUserInclude(userId)
     });
   } catch (error) {
     console.error('[AutoAccept] Error auto-accepting invitation:', error);
@@ -107,15 +177,7 @@ export async function findOrCreateUser(
     // This avoids separate RLS configuration and tenant query
     const existingUser = await prisma.user.findUnique({
       where: { id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: { plan: true }
-            }
-          }
-        }
-      }
+      include: clinicUserInclude(id)
     });
 
     // If user exists, only update if data has changed (PERFORMANCE: skip unnecessary writes)
@@ -135,27 +197,22 @@ export async function findOrCreateUser(
             name: name || `${firstName || ''} ${lastName || ''}`.trim() || email.split('@')[0],
             isActive: true,
           },
-          include: {
-            tenant: {
-              include: {
-                tenantSubscription: {
-                  include: { plan: true }
-                }
-              }
-            }
-          }
+          include: clinicUserInclude(id)
         });
       }
 
-      // If user doesn't have a tenant, check for pending invitations
-      if (autoAccept && !userToReturn.tenantId) {
+      const resolvedUser = await withClinicAccess(userToReturn);
+
+      // A user without a clinic, or one removed from it who was invited
+      // again, may have a pending invitation to accept
+      if (autoAccept && (!userToReturn.tenantId || resolvedUser.clinicAccess.denied === 'REMOVED')) {
         const linkedUser = await autoAcceptPendingInvitation(id, email);
         if (linkedUser) {
-          return serializeUser(linkedUser);
+          return serializeUser(await withClinicAccess(linkedUser));
         }
       }
 
-      return serializeUser(userToReturn);
+      return serializeUser(resolvedUser);
     }
 
     // If user doesn't exist, try to create
@@ -185,32 +242,24 @@ export async function findOrCreateUser(
       // Check for pending invitations for new users
       const linkedUser = autoAccept ? await autoAcceptPendingInvitation(id, email) : null;
       if (linkedUser) {
-        return serializeUser(linkedUser);
+        return serializeUser(await withClinicAccess(linkedUser));
       }
 
       // New users don't have tenant yet (will be set during onboarding)
-      return serializeUser({
+      return serializeUser(await withClinicAccess({
         ...newUser,
         tenant: null,
-      });
+      }));
     } catch (createError: unknown) {
       // Handle race condition: if create fails due to duplicate, fetch the existing user
       if (createError && typeof createError === 'object' && 'code' in createError && createError.code === 'P2002') {
         const user = await prisma.user.findUnique({
           where: { id },
-          include: {
-            tenant: {
-              include: {
-                tenantSubscription: {
-                  include: { plan: true }
-                }
-              }
-            }
-          }
+          include: clinicUserInclude(id)
         });
 
         if (user) {
-          return serializeUser(user);
+          return serializeUser(await withClinicAccess(user));
         }
       }
       throw createError;
@@ -232,22 +281,14 @@ export async function findUserById(userId: string): Promise<UserWithTenant | nul
     // Optimized: Fetch user WITH tenant in single query
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: { plan: true }
-            }
-          }
-        }
-      }
+      include: clinicUserInclude(userId)
     });
 
     if (!user) {
       return null;
     }
 
-    return serializeUser(user);
+    return serializeUser(await withClinicAccess(user));
   } catch (error) {
     console.error('Error finding user by ID:', error);
     throw new Error(`Failed to find user: ${error instanceof Error ? error.message : 'Unknown error'}`);
