@@ -125,4 +125,35 @@ describe('SubscriptionNotifications', () => {
       expect(screen.getByText(/Pago Vencido/)).toBeInTheDocument();
     });
   });
+
+  describe('expired trial', () => {
+    const expiredTrial = () =>
+      createTenant({
+        subscriptionStatus: 'TRIALING',
+        isTrialPeriod: true,
+        trialEndsAt: new Date(NOW.getTime() - 3 * DAY),
+        subscriptionEndsAt: null,
+        stripeCustomerId: null,
+        stripeSubscriptionId: null,
+        // Signup stores PROFESIONAL by default: it is not a plan the clinic chose
+        planType: 'PROFESIONAL',
+        planName: null,
+      });
+
+    it('sends "Suscribirse Ahora" to /precios, where every plan can be chosen', () => {
+      render(<SubscriptionNotifications tenant={expiredTrial()} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Suscribirse Ahora/ }));
+
+      expect(mockPush).toHaveBeenCalledWith('/precios');
+    });
+
+    it('does not open a checkout for the default plan', () => {
+      render(<SubscriptionNotifications tenant={expiredTrial()} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Suscribirse Ahora/ }));
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
 });

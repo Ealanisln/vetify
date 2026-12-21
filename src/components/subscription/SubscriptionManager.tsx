@@ -117,11 +117,18 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
   };
 
   const handleUpgradePlan = async () => {
-    // CRITICAL FIX: If trial or paid subscription expired, go directly to Stripe checkout
-    if (isTrialExpired || isSubscriptionExpired) {
+    // Expired trial: the clinic never chose a plan (signup stores PROFESIONAL
+    // by default), so it picks one on /precios instead of going straight to
+    // the Profesional checkout.
+    if (isTrialExpired) {
+      router.push('/precios');
+      return;
+    }
+
+    // Expired paid subscription: straight to the checkout of the plan it had
+    if (isSubscriptionExpired) {
       setIsCheckoutLoading(true);
       try {
-        // Use the plan that the user selected during onboarding
         // Server will resolve the correct price ID based on environment (LIVE/TEST)
         const userPlanKey = resolveCheckoutPlanKey(tenant);
 

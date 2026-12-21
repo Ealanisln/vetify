@@ -23,7 +23,6 @@ import type { Tenant } from '@prisma/client';
 import { format, differenceInCalendarDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { calculateTrialDaysRemaining } from '../../lib/trial/utils';
-import { resolveCheckoutPlanKey } from '../../lib/pricing-config';
 import { redirectToCustomerPortal } from '../../lib/payments/actions';
 import { formatClinicDeadline } from '../../lib/subscription/display';
 import { TRIAL_WARNING_DAYS, STORAGE_TTL_NOTIFICATION_DISMISSAL } from '../../lib/constants';
@@ -222,54 +221,11 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
       return;
     }
 
-    // CRITICAL FIX: If trial expired, go directly to Stripe checkout
-    if (config.type === 'trial-expired') {
-      setIsLoading(true);
-      try {
-        // Use the plan that the user selected during onboarding
-        // Server will resolve the correct price ID based on environment (LIVE/TEST)
-        const userPlanKey = resolveCheckoutPlanKey(tenant);
-
-        const response = await fetch('/api/checkout', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            planKey: userPlanKey,
-            billingInterval: 'monthly'
-          }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-
-          if (errorData.redirectUrl) {
-            window.location.href = errorData.redirectUrl;
-            return;
-          }
-
-          throw new Error(errorData.error || `Error ${response.status}: ${response.statusText}`);
-        }
-
-        const data = await response.json();
-
-        if (data.url) {
-          window.location.href = data.url;
-        } else {
-          throw new Error('No se recibió URL de checkout');
-        }
-      } catch (error) {
-        console.error('Error al crear sesión de checkout:', error);
-        setIsLoading(false);
-        // Fallback to pricing page if checkout fails
-        window.location.href = config.link;
-      }
-      return;
-    }
-
-    // For other types, redirect to the configured link
-    window.location.href = config.link;
+    // Everything else goes to its link. An expired trial lands on /precios,
+    // where every plan can be chosen: signup stores PROFESIONAL by default,
+    // so a checkout opened from here would offer Profesional without ever
+    // showing the cheaper plan.
+    router.push(config.link);
   };
 
   return (

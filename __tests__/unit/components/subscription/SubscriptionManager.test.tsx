@@ -1,13 +1,14 @@
 /**
  * @jest-environment jsdom
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Tenant } from '@prisma/client';
 
 const mockRouterRefresh = jest.fn();
+const mockRouterPush = jest.fn();
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), refresh: mockRouterRefresh }),
+  useRouter: () => ({ push: mockRouterPush, refresh: mockRouterRefresh }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -116,5 +117,62 @@ describe('SubscriptionManager — payment grace period', () => {
     expect(screen.getByRole('heading', { name: 'Pago Vencido' })).toBeInTheDocument();
     expect(screen.queryByText(/Conservas el acceso completo hasta el/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Actualizar Pago/ })).toBeInTheDocument();
+  });
+});
+
+describe('SubscriptionManager — "Suscribirse Ahora"', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  let fetchMock: jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.location.hash = '';
+    fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ url: '#stripe-checkout' }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it('sends a clinic with an expired trial to /precios instead of a checkout', () => {
+    const tenant = createMockTenant({
+      subscriptionStatus: 'TRIALING',
+      isTrialPeriod: true,
+      trialEndsAt: new Date(Date.now() - 3 * DAY),
+      subscriptionEndsAt: null,
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      // Signup stores PROFESIONAL by default: it is not a plan the clinic chose
+      planType: 'PROFESIONAL',
+      planName: null,
+    });
+
+    render(<SubscriptionManager tenant={tenant} isActiveSubscription={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /Suscribirse Ahora/ }));
+
+    expect(mockRouterPush).toHaveBeenCalledWith('/precios');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the direct checkout of its own plan for a clinic whose paid plan expired', async () => {
+    const tenant = createMockTenant({
+      subscriptionStatus: 'ACTIVE',
+      isTrialPeriod: false,
+      planType: 'BASICO',
+      planName: 'Plan Básico',
+      subscriptionEndsAt: new Date(Date.now() - 10 * DAY),
+    });
+
+    render(<SubscriptionManager tenant={tenant} isActiveSubscription={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /Suscribirse Ahora/ }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#stripe-checkout'));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/checkout',
+      expect.objectContaining({
+        body: JSON.stringify({ planKey: 'BASICO', billingInterval: 'monthly' }),
+      })
+    );
+    expect(mockRouterPush).not.toHaveBeenCalled();
   });
 });
