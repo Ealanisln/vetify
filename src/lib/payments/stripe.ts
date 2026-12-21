@@ -6,6 +6,7 @@ import { isLaunchPromotionActive, PRICING_CONFIG, isStripeInLiveMode } from '../
 import { getActivePromotion, checkPromotionAvailability } from '../promotions/queries';
 import { computeRetentionEndsAt } from '../retention/constants';
 import { checkoutCurrency } from './billing-prices';
+import { isLiveSubscriptionStatus } from './superseded-subscriptions';
 
 import type { Tenant, SubscriptionStatus, PlanType } from '@prisma/client';
 
@@ -642,18 +643,119 @@ export async function handleSubscriptionChange(
           data: { stripeCustomerId: customerId }
         });
         // Continue with the found tenant
-        return await updateTenantSubscription(tenantBySubscription, subscription);
+        return await reconcileTenantSubscription(tenantBySubscription, subscription);
       } else {
         console.error('handleSubscriptionChange: No tenant found for subscription:', subscriptionId);
         return false;
       }
     }
 
-    return await updateTenantSubscription(tenant, subscription);
+    return await reconcileTenantSubscription(tenant, subscription);
   } catch (error) {
     console.error('handleSubscriptionChange: Error processing subscription change:', error);
     throw error;
   }
+}
+
+/**
+ * Decide whether a subscription event may change the clinic's state, and
+ * which subscription to apply.
+ *
+ * A clinic that changes plan through Checkout has two subscriptions for a
+ * while, and Stripe does not guarantee event order. Only the clinic's current
+ * subscription (tenant.stripeSubscriptionId) may downgrade it; another one
+ * may only take over when it is live and newer.
+ *
+ * Returns true for events that are deliberately ignored: they are handled,
+ * and the webhook must not report a sync failure or make Stripe retry them.
+ */
+async function reconcileTenantSubscription(
+  tenant: Tenant,
+  subscription: Stripe.Subscription
+): Promise<boolean> {
+  const storedId = tenant.stripeSubscriptionId;
+  const isLive = isLiveSubscriptionStatus(subscription.status);
+
+  if (storedId !== subscription.id) {
+    if (!isLive) {
+      // An old (or never recorded) subscription ending says nothing about the
+      // current one. Without this, cancelling the previous plan after an
+      // upgrade marked the clinic CANCELED and started its retention clock.
+      console.warn(
+        `handleSubscriptionChange: ignoring ${subscription.status} event from subscription ` +
+          `${subscription.id}; tenant ${tenant.id} is on ${storedId ?? 'no subscription'}`
+      );
+      return true;
+    }
+
+    if (storedId && (await isStoredSubscriptionStillCurrent(storedId, subscription))) {
+      // Late event from a subscription older than the live one already stored
+      console.warn(
+        `handleSubscriptionChange: ignoring stale ${subscription.status} event from subscription ` +
+          `${subscription.id}; tenant ${tenant.id} is on newer live subscription ${storedId}`
+      );
+      return true;
+    }
+
+    // First subscription, or a newer one replacing the stored one
+    return updateTenantSubscription(tenant, subscription);
+  }
+
+  if (!isLive) {
+    // The current subscription is ending. If the customer already has another
+    // live one (its cancel event arrived before the new one was synced), move
+    // the clinic to it instead of cancelling a clinic that is paying.
+    const replacement = await findLiveSubscription(subscription);
+    if (replacement) {
+      console.warn(
+        `handleSubscriptionChange: subscription ${subscription.id} is ${subscription.status} but ` +
+          `tenant ${tenant.id} has live subscription ${replacement.id}; syncing that one instead`
+      );
+      return updateTenantSubscription(tenant, replacement);
+    }
+  }
+
+  return updateTenantSubscription(tenant, subscription);
+}
+
+/**
+ * True when the stored subscription is still live in Stripe and is not older
+ * than the incoming one, i.e. the incoming event must not replace it.
+ * Stripe errors other than "no such subscription" propagate so the webhook
+ * retries instead of guessing.
+ */
+async function isStoredSubscriptionStillCurrent(
+  storedId: string,
+  incoming: Stripe.Subscription
+): Promise<boolean> {
+  let stored: Stripe.Subscription;
+  try {
+    stored = await stripe.subscriptions.retrieve(storedId);
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === 'resource_missing') {
+      return false;
+    }
+    throw error;
+  }
+
+  return isLiveSubscriptionStatus(stored.status) && stored.created >= incoming.created;
+}
+
+/** Newest live subscription of the same customer, other than `ending`. */
+async function findLiveSubscription(
+  ending: Stripe.Subscription
+): Promise<Stripe.Subscription | null> {
+  const subscriptions = await stripe.subscriptions.list({
+    customer: ending.customer as string,
+    status: 'all',
+    limit: 100,
+  });
+
+  const live = subscriptions.data
+    .filter((sub) => sub.id !== ending.id && isLiveSubscriptionStatus(sub.status))
+    .sort((a, b) => b.created - a.created);
+
+  return live[0] ?? null;
 }
 
 // Helper function to update tenant subscription data
