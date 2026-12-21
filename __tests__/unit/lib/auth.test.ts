@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // Mock the auth module to avoid import issues
 jest.mock('@/lib/auth', () => ({
   getUserFromToken: jest.fn(),
@@ -215,7 +216,10 @@ describe('Auth Utilities', () => {
   });
 
   describe('Performance', () => {
-    it('should call functions quickly', () => {
+    // Used to assert "under 1 ms" on a jest.fn(), which fails on a busy machine
+    // without any bug. `@/lib/auth` is fully mocked in this file, so the call
+    // count and the returned value are all this test can check.
+    it('should create the session with a single call', () => {
       const mockUser = {
         id: 'user_123',
         email: 'test@example.com',
@@ -226,14 +230,13 @@ describe('Auth Utilities', () => {
       const mockSession = { user: mockUser, isAuthenticated: true };
       mockCreateUserSession.mockReturnValue(mockSession as any);
 
-      const startTime = performance.now();
-      createUserSession(mockUser as any);
-      const endTime = performance.now();
+      const result = createUserSession(mockUser as any);
 
-      const executionTime = endTime - startTime;
-      expect(executionTime).toBeLessThan(1); // Should complete in under 1ms
-
+      expect(result).toBe(mockSession);
+      expect(mockCreateUserSession).toHaveBeenCalledTimes(1);
       expect(mockCreateUserSession).toHaveBeenCalledWith(mockUser);
+      expect(mockGetUserFromToken).not.toHaveBeenCalled();
+      expect(mockValidateUserPermissions).not.toHaveBeenCalled();
     });
   });
 });

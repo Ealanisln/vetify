@@ -531,6 +531,20 @@ describe('ApiKeyManagement', () => {
     return Promise.resolve({ ok, json: () => Promise.resolve(body) });
   }
 
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  function callsWithMethod(method: string) {
+    return (global.fetch as jest.Mock).mock.calls.filter(
+      ([, opts]: [string, RequestInit]) => opts?.method === method
+    );
+  }
+
   async function renderLoaded() {
     render(<ApiKeyManagement {...defaultProps} />);
     await screen.findByText('Production Key');
@@ -605,6 +619,67 @@ describe('ApiKeyManagement', () => {
       expect(putCalls).toHaveLength(0);
     });
 
+    it('should send no request when the edit modal is saved without changing the name', async () => {
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
+      const dialog = screen.getByRole('dialog', { name: 'Editar Clave de API' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar Cambios' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(callsWithMethod('PUT')).toHaveLength(0);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(screen.getByText('Production Key')).toBeInTheDocument();
+    });
+
+    it('should send no request when an edited name is discarded with Cancelar', async () => {
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
+      const dialog = screen.getByRole('dialog', { name: 'Editar Clave de API' });
+      await userEvent.type(within(dialog).getByLabelText(/Nombre/), ' edited');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(callsWithMethod('PUT')).toHaveLength(0);
+      expect(screen.getByText('Production Key')).toBeInTheDocument();
+      expect(screen.queryByText('Production Key edited')).not.toBeInTheDocument();
+
+      // Reopening starts from the saved name, not from the discarded draft.
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
+      expect(
+        within(screen.getByRole('dialog', { name: 'Editar Clave de API' })).getByLabelText(/Nombre/)
+      ).toHaveValue('Production Key');
+    });
+
+    it('should ignore Escape while the rename is in flight and finish the rename', async () => {
+      const request = deferred<unknown>();
+      mockKeyRequest('PUT', '/api/settings/api-keys/key-1', () => request.promise);
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Editar')[0]);
+      const dialog = screen.getByRole('dialog', { name: 'Editar Clave de API' });
+      await userEvent.type(within(dialog).getByLabelText(/Nombre/), ' 2');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar Cambios' }));
+      await within(dialog).findByRole('button', { name: 'Guardando...' });
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(screen.getByRole('dialog', { name: 'Editar Clave de API' })).toBeInTheDocument();
+      expect(screen.queryByText('Production Key 2')).not.toBeInTheDocument();
+
+      request.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({ success: true, data: { ...mockApiKeys[0], name: 'Production Key 2' } }),
+      });
+
+      expect(await screen.findByText('Production Key 2')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(callsWithMethod('PUT')).toHaveLength(1);
+      expect(toast.success).toHaveBeenCalledWith('Clave actualizada');
+    });
+
     it('should close the edit modal with Escape', async () => {
       await renderLoaded();
 
@@ -677,6 +752,29 @@ describe('ApiKeyManagement', () => {
 
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       expect(screen.getByText('Production Key')).toBeInTheDocument();
+    });
+
+    it('should ignore Escape while the delete is in flight and finish the delete', async () => {
+      const request = deferred<unknown>();
+      mockKeyRequest('DELETE', '/api/settings/api-keys/key-1', () => request.promise);
+      await renderLoaded();
+
+      await userEvent.click(screen.getAllByTitle('Eliminar')[0]);
+      const dialog = screen.getByRole('alertdialog', { name: 'Eliminar Clave de API' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Eliminar' }));
+      expect(await within(dialog).findByRole('button', { name: 'Eliminando...' })).toBeDisabled();
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(screen.getByRole('alertdialog', { name: 'Eliminar Clave de API' })).toBeInTheDocument();
+      expect(screen.getByText('Production Key')).toBeInTheDocument();
+
+      request.resolve({ ok: true, json: () => Promise.resolve({ success: true }) });
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(screen.queryByText('Production Key')).not.toBeInTheDocument();
+      expect(callsWithMethod('DELETE')).toHaveLength(1);
+      expect(toast.success).toHaveBeenCalledWith('Clave eliminada');
     });
 
     it('should report delete errors with a toast and keep the key', async () => {
@@ -852,6 +950,75 @@ describe('ApiKeyManagement', () => {
         expect(toast.error).toHaveBeenCalledWith('Error al actualizar la clave')
       );
       expect(mockAlert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Toggle button text after an error', () => {
+    /** Toggle button and status badge of the "Production Key" card (active on load). */
+    function productionCard() {
+      const card = screen.getByText('Production Key').closest('.rounded-lg') as HTMLElement;
+      return {
+        toggle: within(card).getByRole('button', { name: /^(Desactivar|Activar)$/ }),
+        badge: within(card).getByText(/^(Activa|Inactiva)$/),
+      };
+    }
+
+    it.each([
+      [
+        'the server rejects the change',
+        () => jsonResponse({ success: false, error: 'Sin permiso' }, false),
+        'Sin permiso',
+      ],
+      [
+        'the request cannot be sent',
+        () => Promise.reject(new Error('network')),
+        'Error al actualizar la clave',
+      ],
+    ])('should still read "Desactivar" when %s', async (_label, handler, message) => {
+      mockKeyRequest('PUT', '/api/settings/api-keys/key-1', handler);
+      await renderLoaded();
+      expect(productionCard().toggle).toHaveTextContent('Desactivar');
+
+      await userEvent.click(productionCard().toggle);
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+
+      // The key is still active on the server, so the card must not offer "Activar".
+      expect(productionCard().toggle).toHaveTextContent('Desactivar');
+      expect(productionCard().badge).toHaveTextContent('Activa');
+      expect(screen.getAllByRole('button', { name: 'Desactivar' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Activar' })).toHaveLength(1);
+    });
+
+    it('should read "Desactivar" while the request is pending and "Activar" once it succeeds', async () => {
+      const request = deferred<unknown>();
+      mockKeyRequest('PUT', '/api/settings/api-keys/key-1', () => request.promise);
+      await renderLoaded();
+
+      await userEvent.click(productionCard().toggle);
+      expect(productionCard().toggle).toHaveTextContent('Desactivar');
+
+      request.resolve({ ok: true, json: () => Promise.resolve({ success: true }) });
+
+      await waitFor(() => expect(productionCard().toggle).toHaveTextContent('Activar'));
+      expect(productionCard().badge).toHaveTextContent('Inactiva');
+    });
+
+    it('should send the same change again when retried after an error', async () => {
+      mockKeyRequest('PUT', '/api/settings/api-keys/key-1', () =>
+        jsonResponse({ success: false, error: 'Sin permiso' }, false)
+      );
+      await renderLoaded();
+
+      await userEvent.click(productionCard().toggle);
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+      await userEvent.click(productionCard().toggle);
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+
+      // Both attempts ask to deactivate: a failed attempt did not flip the local state.
+      expect(callsWithMethod('PUT').map(([, opts]: [string, RequestInit]) => opts.body)).toEqual([
+        JSON.stringify({ isActive: false }),
+        JSON.stringify({ isActive: false }),
+      ]);
     });
   });
 
