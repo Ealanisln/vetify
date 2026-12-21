@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { redirect } from 'next/navigation';
 import * as Sentry from '@sentry/nextjs';
 import { stripe, handleSubscriptionChange } from '../../../../lib/payments/stripe';
+import { cancelSupersededSubscriptions } from '../../../../lib/payments/superseded-subscriptions';
 import { prisma } from '../../../../lib/prisma';
 import Stripe from 'stripe';
 
@@ -59,6 +60,29 @@ async function manualSubscriptionSync(subscription: Stripe.Subscription): Promis
   } catch (error) {
     console.error('Manual sync: Error processing subscription:', error);
     return false;
+  }
+}
+
+/**
+ * A plan change through Checkout leaves the previous subscription alive until
+ * the new one is paid. Cancel it here too, so the clinic does not keep two
+ * live subscriptions while the webhook is late (or absent, as in local dev).
+ * Best-effort: the webhook runs the same idempotent cleanup, so a failure
+ * must not keep a clinic that just paid out of the dashboard.
+ */
+async function cancelSupersededSubscriptionsSafely(subscription: Stripe.Subscription): Promise<void> {
+  try {
+    const cancelledIds = await cancelSupersededSubscriptions(stripe, subscription);
+    if (cancelledIds.length > 0) {
+      console.log('Checkout: Canceled superseded subscriptions:', cancelledIds);
+    }
+  } catch (error) {
+    console.error('Checkout: Error canceling superseded subscriptions:', error);
+    Sentry.captureException(error, {
+      level: 'warning',
+      tags: { category: 'payments', issue: 'superseded_cancel_failed' },
+      contexts: { subscription: { id: subscription.id } },
+    });
   }
 }
 
@@ -121,6 +145,7 @@ export async function GET(request: NextRequest) {
 
     if (synced) {
       console.log('Checkout: Subscription already synced by webhook - redirecting to dashboard');
+      await cancelSupersededSubscriptionsSafely(subscription);
       const encodedPlanName = encodeURIComponent(planName || 'unknown');
       redirect(`/dashboard?success=${successParam}&plan=${encodedPlanName}`);
     }
@@ -131,6 +156,7 @@ export async function GET(request: NextRequest) {
 
     if (manualSyncSuccess) {
       console.log('Checkout: Direct sync successful - redirecting to dashboard');
+      await cancelSupersededSubscriptionsSafely(subscription);
       redirect(`/dashboard?success=${successParam}&info=manual_sync`);
     }
 

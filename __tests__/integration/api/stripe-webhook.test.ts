@@ -264,12 +264,97 @@ describe('Stripe Webhook API Integration Tests', () => {
       await POST(request);
 
       // Should cancel the duplicate but not the current subscription.
-      // Fase D: cancel carries an idempotency key so a webhook redelivery
-      // (or our own retry) doesn't issue the cancel twice.
+      // The idempotency key is keyed on the pair (new, old) so a webhook
+      // redelivery, our own retry or the checkout return handler racing the
+      // webhook never issue the cancel twice.
+      expect(mockStripe.subscriptions.list).toHaveBeenCalledWith({
+        customer: 'cus_test_123',
+        status: 'all',
+        limit: 100,
+      });
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_duplicate_123', undefined, {
-        idempotencyKey: 'cancel-dup:evt_test_123:sub_duplicate_123',
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_duplicate_123',
       });
+    });
+
+    it('should cancel a trialing subscription that the paid checkout replaces', async () => {
+      const session = createMockSession();
+      const subscription = createMockSubscription();
+      const oldTrial = createMockSubscription({ id: 'sub_old_trial', status: 'trialing' });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldTrial] });
+      mockStripe.subscriptions.cancel.mockResolvedValue({});
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_old_trial', undefined, {
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_old_trial',
+      });
+    });
+
+    it('should keep the old subscription when the new payment did not complete', async () => {
+      const session = createMockSession({ payment_status: 'unpaid' });
+      const subscription = createMockSubscription({ status: 'incomplete' });
+      const oldSubscription = createMockSubscription({ id: 'sub_old_active' });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      await POST(createMockRequest({}));
+
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+    });
+
+    it('should sync the new subscription before cancelling the old one', async () => {
+      const session = createMockSession();
+      const subscription = createMockSubscription();
+      const oldSubscription = createMockSubscription({ id: 'sub_old_active' });
+      const event = createMockEvent('checkout.session.completed', session);
+      const order: string[] = [];
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      mockStripe.subscriptions.cancel.mockImplementation(async () => {
+        order.push('cancel');
+        return {};
+      });
+      mockHandleSubscriptionChange.mockImplementation(async () => {
+        order.push('sync');
+        return true;
+      });
+
+      await POST(createMockRequest({}));
+
+      expect(order).toEqual(['sync', 'cancel']);
+    });
+
+    it('should keep the old subscription when the new one could not be synced', async () => {
+      const session = createMockSession();
+      const subscription = createMockSubscription();
+      const oldSubscription = createMockSubscription({ id: 'sub_old_active' });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      mockHandleSubscriptionChange.mockResolvedValue(false);
+
+      const response = await POST(createMockRequest({}));
+
+      // 500 makes Stripe redeliver; the retry cancels once the sync works
+      expect(response.status).toBe(500);
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
     });
 
     it('should not cancel any subscriptions when only one exists', async () => {
@@ -700,18 +785,18 @@ describe('Stripe Webhook API Integration Tests', () => {
         data: [subscription, duplicate1, duplicate2],
       });
       mockStripe.subscriptions.cancel.mockResolvedValue({});
-      mockHandleSubscriptionChange.mockResolvedValue(undefined);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
 
       const request = createMockRequest({});
       await POST(request);
 
-      // Should cancel both duplicates, each with its own idempotency key (Fase D)
+      // Should cancel both duplicates, each with its own idempotency key
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(2);
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_dup_1', undefined, {
-        idempotencyKey: 'cancel-dup:evt_test_123:sub_dup_1',
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_dup_1',
       });
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_dup_2', undefined, {
-        idempotencyKey: 'cancel-dup:evt_test_123:sub_dup_2',
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_dup_2',
       });
     });
 

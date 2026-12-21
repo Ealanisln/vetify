@@ -316,22 +316,9 @@ export async function createCheckoutSession({
   // Obtener o crear cliente
   const customer = await createOrRetrieveCustomer(tenant, userId);
 
-  // ✅ Check for existing active subscriptions and cancel them
-  if (customer.id) {
-    const existingSubscriptions = await stripe.subscriptions.list({
-      customer: customer.id,
-      status: 'active',
-      limit: 100
-    });
-
-    // Cancel all existing active subscriptions to prevent duplicates
-    for (const sub of existingSubscriptions.data) {
-      console.log(`Canceling existing subscription ${sub.id} before creating new one`);
-      await stripe.subscriptions.cancel(sub.id, undefined, {
-        idempotencyKey: `cancel-existing:${tenant.id}:${sub.id}`,
-      });
-    }
-  }
+  // Opening Checkout never cancels the plan the clinic already has: the
+  // session may be abandoned. Superseded subscriptions are cancelled only
+  // after the new one is paid (see cancelSupersededSubscriptions).
 
   // Resolve active promotion from DB
   const promoResult = await resolveCheckoutPromotion(planKey);
@@ -424,22 +411,9 @@ export async function createCheckoutSessionForAPI({
   // Obtener o crear cliente
   const customer = await createOrRetrieveCustomer(tenant, userId);
 
-  // ✅ Check for existing active subscriptions and cancel them
-  if (customer.id) {
-    const existingSubscriptions = await stripe.subscriptions.list({
-      customer: customer.id,
-      status: 'active',
-      limit: 100
-    });
-
-    // Cancel all existing active subscriptions to prevent duplicates
-    for (const sub of existingSubscriptions.data) {
-      console.log(`[API] Canceling existing subscription ${sub.id} before creating new one`);
-      await stripe.subscriptions.cancel(sub.id, undefined, {
-        idempotencyKey: `cancel-existing:${tenant.id}:${sub.id}`,
-      });
-    }
-  }
+  // Opening Checkout never cancels the plan the clinic already has: the
+  // session may be abandoned. Superseded subscriptions are cancelled only
+  // after the new one is paid (see cancelSupersededSubscriptions).
 
   // Resolve active promotion from DB
   const promoResult = await resolveCheckoutPromotion(planKey);
