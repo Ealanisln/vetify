@@ -15,12 +15,23 @@ jest.mock('@/lib/customer-identification', () => ({
   createPublicAppointmentRequest: jest.fn(),
 }));
 
+// The clinic notice is built from mocked Prisma data elsewhere; here only the
+// hand-off from the route matters. No test sends real email.
+jest.mock('@/lib/email/booking-request-notification', () => ({
+  notifyClinicOfBookingRequest: jest.fn(),
+}));
+
 import { getTenantBySlug } from '@/lib/tenant';
+import { notifyClinicOfBookingRequest } from '@/lib/email/booking-request-notification';
 import { findOrCreateCustomer, createPublicAppointmentRequest } from '@/lib/customer-identification';
 
 const mockGetTenantBySlug = getTenantBySlug as jest.Mock;
 const mockFindOrCreateCustomer = findOrCreateCustomer as jest.Mock;
 const mockCreatePublicAppointmentRequest = createPublicAppointmentRequest as jest.Mock;
+const mockNotifyClinic = notifyClinicOfBookingRequest as jest.Mock;
+
+// Outside Next's request scope runAfterResponse runs the task detached
+const flushAfterResponse = () => new Promise((resolve) => setImmediate(resolve));
 
 // Helper to create a mock NextRequest
 function createMockRequest(body: Record<string, unknown>): NextRequest {
@@ -36,6 +47,7 @@ describe('Public Appointments API', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockNotifyClinic.mockResolvedValue({ sent: 1, failed: 0 });
     // Suppress console.error for validation error tests
     consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -694,6 +706,91 @@ describe('Public Appointments API', () => {
 
       expect(response.status).toBe(400);
       expect(data.error).toBe('No se pueden agendar citas en el pasado');
+    });
+  });
+  describe('clinic notice for a new request', () => {
+    const validBody = {
+      tenantSlug: 'test-clinic',
+      customerName: 'Juan García',
+      customerPhone: '+52 55 1234 5678',
+      customerEmail: 'juan@example.com',
+      petName: 'Firulais',
+      service: 'Consulta general',
+      notes: 'Cojea de una pata',
+    };
+
+    beforeEach(() => {
+      mockGetTenantBySlug.mockResolvedValue({ ...mockTenant, name: 'Clínica Norte', timeZone: 'America/Mexico_City' });
+      mockFindOrCreateCustomer.mockResolvedValue({
+        customer: mockCustomer,
+        status: 'existing',
+        existingPets: [],
+        hasUserAccount: false,
+        confidence: 'high',
+      });
+      mockCreatePublicAppointmentRequest.mockResolvedValue({
+        id: 'appt-req-1',
+        petName: 'Firulais',
+        service: 'Consulta general',
+        preferredDate: null,
+        status: 'PENDING',
+      });
+      prismaMock.appointment.findMany.mockResolvedValue([]);
+    });
+
+    it('notifies the clinic once, with what the customer typed', async () => {
+      const response = await POST(createMockRequest(validBody));
+      await flushAfterResponse();
+
+      expect(response.status).toBe(200);
+      expect(mockNotifyClinic).toHaveBeenCalledTimes(1);
+      expect(mockNotifyClinic).toHaveBeenCalledWith({
+        tenantId: mockTenant.id,
+        clinicName: 'Clínica Norte',
+        timeZone: 'America/Mexico_City',
+        requestId: 'appt-req-1',
+        customerName: 'Juan García',
+        customerPhone: '+52 55 1234 5678',
+        customerEmail: 'juan@example.com',
+        petName: 'Firulais',
+        service: 'Consulta general',
+        preferredDate: undefined,
+        preferredTime: undefined,
+        notes: 'Cojea de una pata',
+      });
+    });
+
+    it('still accepts the booking when the notice fails', async () => {
+      mockNotifyClinic.mockRejectedValue(new Error('Resend is down'));
+
+      const response = await POST(createMockRequest(validBody));
+      const data = await response.json();
+      await flushAfterResponse();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+      expect(data.data.appointmentRequest.id).toBe('appt-req-1');
+    });
+
+    it('does not notify when the request is rejected', async () => {
+      const invalid = await POST(createMockRequest({ tenantSlug: 'test-clinic' }));
+      mockGetTenantBySlug.mockResolvedValue({ ...mockTenant, publicBookingEnabled: false });
+      const disabled = await POST(createMockRequest(validBody));
+      await flushAfterResponse();
+
+      expect(invalid.status).toBe(400);
+      expect(disabled.status).toBe(404);
+      expect(mockNotifyClinic).not.toHaveBeenCalled();
+    });
+
+    it('does not notify when the request could not be saved', async () => {
+      mockCreatePublicAppointmentRequest.mockRejectedValue(new Error('db down'));
+
+      const response = await POST(createMockRequest(validBody));
+      await flushAfterResponse();
+
+      expect(response.status).toBe(500);
+      expect(mockNotifyClinic).not.toHaveBeenCalled();
     });
   });
 });

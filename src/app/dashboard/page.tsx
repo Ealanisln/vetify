@@ -1,7 +1,8 @@
 import { requireAuth } from '../../lib/auth';
 import { getPlanDisplay } from '../../lib/subscription/display';
 import { getDashboardStats } from '../../lib/dashboard';
-import { StatsCard, RecentPetsCard, UpcomingAppointmentsCard, SubscriptionNotifications, WelcomeBanner, FirstRunCard } from '../../components/dashboard';
+import { canManageBookingRequests, getPendingBookingRequests, toBookingRequestItems } from '../../lib/booking-requests';
+import { StatsCard, RecentPetsCard, UpcomingAppointmentsCard, SubscriptionNotifications, WelcomeBanner, FirstRunCard, PendingBookingRequestsCard } from '../../components/dashboard';
 import { PlanLimitsDisplay } from '../../components/subscription';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -12,7 +13,12 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardPage() {
   const { user, tenant } = await requireAuth();
   // Pass tenant object to avoid duplicate query
-  const stats = await getDashboardStats(tenant.id, tenant);
+  const [stats, bookingRequests, canManageRequests] = await Promise.all([
+    getDashboardStats(tenant.id, tenant),
+    // Requests from the public booking page that nobody has answered yet
+    getPendingBookingRequests(tenant.id),
+    canManageBookingRequests(user.id),
+  ]);
   const hasNoPets = stats.totalPets === 0;
 
   return (
@@ -33,6 +39,13 @@ export default async function DashboardPage() {
 
       {/* Subscription Notifications */}
       <SubscriptionNotifications tenant={tenant} />
+
+      {/* Pending public booking requests - renders nothing when there are none */}
+      <PendingBookingRequestsCard
+        count={bookingRequests.count}
+        requests={toBookingRequestItems(bookingRequests.rows, stats.timeZone)}
+        canManage={canManageRequests}
+      />
 
       {/* First-run guidance: the tenant has not registered a pet yet */}
       {hasNoPets && <FirstRunCard />}

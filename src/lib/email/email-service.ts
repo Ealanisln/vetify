@@ -37,6 +37,7 @@ import {
   AppointmentCancellationEmail,
   AppointmentRescheduledEmail,
   AppointmentStaffNotificationEmail,
+  BookingRequestNotificationEmail,
   LowStockAlertEmail,
   TreatmentReminderEmail,
   NewUserRegistrationEmail,
@@ -321,6 +322,23 @@ async function renderTemplate(emailData: EmailData): Promise<string> {
 
     case 'appointment-staff-notification': {
       const d = emailData.data;
+      if (d.variant === 'booking-request') {
+        return await render(
+          BookingRequestNotificationEmail({
+            staffName: d.staffName,
+            petName: d.petName,
+            ownerName: d.ownerName,
+            ownerPhone: d.ownerPhone,
+            ownerEmail: d.ownerEmail,
+            requestedDate: d.requestedDate ? formatDateLong(d.requestedDate, timeZone) : undefined,
+            requestedTime: d.requestedTime,
+            serviceName: d.serviceName,
+            clinicName: d.clinicName,
+            notes: d.notes,
+            dashboardUrl: d.dashboardUrl,
+          })
+        );
+      }
       const appointmentDateStr = formatDateLong(d.appointmentDate, timeZone);
       return await render(
         AppointmentStaffNotificationEmail({
