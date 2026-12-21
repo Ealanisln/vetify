@@ -116,10 +116,11 @@ export async function POST(request: NextRequest) {
         }, { status: 409 });
       }
 
-      // AppointmentRequest rows are not checked. A former check for CONFIRMED
-      // requests never matched: nothing sets that status (there is no staff
-      // inbox yet). Whether PENDING requests should hold a slot is a product
-      // decision for when that inbox exists.
+      // AppointmentRequest rows are not checked: a request never holds a
+      // slot. Staff mark one as attended (CONFIRMED) from the dashboard home
+      // and book the appointment themselves, and that appointment is what
+      // blocks the time. Whether PENDING requests should hold a slot is still
+      // a product decision.
     }
 
     // 🔍 IDENTIFICACIÓN INTELIGENTE DE CLIENTE
