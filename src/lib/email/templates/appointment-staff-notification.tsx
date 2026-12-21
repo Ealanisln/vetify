@@ -1,10 +1,15 @@
 /**
  * Appointment Staff Notification Email Template
  *
- * Sent to staff/veterinarian when a new appointment is assigned to them
+ * Two bodies under one template key:
+ * - AppointmentStaffNotificationEmail: sent to staff/veterinarian when a new
+ *   appointment is assigned to them
+ * - BookingRequestNotificationEmail: sent to the clinic's owner and
+ *   administrators when a customer sends a request from the public booking
+ *   page. It is a request, not an appointment: nobody has confirmed it.
  */
 
-import { Section, Text, Row, Column } from '@react-email/components';
+import { Section, Text, Row, Column, Button } from '@react-email/components';
 import * as React from 'react';
 import { BaseLayout, BRAND_COLOR } from './base-layout';
 
@@ -112,7 +117,134 @@ export function AppointmentStaffNotificationEmail({
   );
 }
 
+interface BookingRequestNotificationEmailProps {
+  staffName: string;
+  petName: string;
+  ownerName: string;
+  ownerPhone?: string;
+  ownerEmail?: string;
+  /** Already formatted in the clinic timezone */
+  requestedDate?: string;
+  requestedTime?: string;
+  serviceName?: string;
+  clinicName: string;
+  notes?: string;
+  dashboardUrl: string;
+}
+
+/**
+ * Every value except clinicName and dashboardUrl was typed into an anonymous
+ * public form. Render them as text children only (React escapes those): never
+ * as an href, a style or raw HTML.
+ */
+export function BookingRequestNotificationEmail({
+  staffName,
+  petName,
+  ownerName,
+  ownerPhone,
+  ownerEmail,
+  requestedDate,
+  requestedTime,
+  serviceName,
+  clinicName,
+  notes,
+  dashboardUrl,
+}: BookingRequestNotificationEmailProps) {
+  return (
+    <BaseLayout
+      preview={`Nueva solicitud de cita: ${petName}`}
+      headerTitle="Nueva solicitud de cita 📥"
+      footerClinicName={clinicName}
+    >
+      <Text style={greeting}>
+        Hola <strong>{staffName}</strong>,
+      </Text>
+
+      <Text style={paragraph}>
+        Alguien pidi&oacute; una cita desde la p&aacute;gina p&uacute;blica de{' '}
+        <strong>{clinicName}</strong>. Es una solicitud,{' '}
+        <strong>no es una cita confirmada</strong>: la persona espera que la
+        cl&iacute;nica la contacte para confirmar el horario.
+      </Text>
+
+      <Section style={ownerCard}>
+        <Text style={sectionTitle}>👤 Contacto</Text>
+        <Row style={detailRow}>
+          <Column style={detailLabel}>Nombre:</Column>
+          <Column style={detailValue}>{ownerName}</Column>
+        </Row>
+        {ownerPhone && (
+          <Row style={detailRow}>
+            <Column style={detailLabel}>Tel&eacute;fono:</Column>
+            <Column style={detailValue}>{ownerPhone}</Column>
+          </Row>
+        )}
+        {ownerEmail && (
+          <Row style={detailRow}>
+            <Column style={detailLabel}>Correo:</Column>
+            <Column style={detailValue}>{ownerEmail}</Column>
+          </Row>
+        )}
+      </Section>
+
+      <Section style={detailsCard}>
+        <Text style={sectionTitle}>📅 Lo que pidi&oacute;</Text>
+        <Row style={detailRow}>
+          <Column style={detailLabel}>Mascota:</Column>
+          <Column style={detailValue}>{petName}</Column>
+        </Row>
+        <Row style={detailRow}>
+          <Column style={detailLabel}>Servicio:</Column>
+          <Column style={detailValue}>{serviceName || 'No especificado'}</Column>
+        </Row>
+        <Row style={detailRow}>
+          <Column style={detailLabel}>Fecha preferida:</Column>
+          <Column style={detailValue}>{requestedDate || 'Sin fecha preferida'}</Column>
+        </Row>
+        <Row style={detailRow}>
+          <Column style={detailLabel}>Hora preferida:</Column>
+          <Column style={detailValue}>{requestedTime || 'Sin hora preferida'}</Column>
+        </Row>
+      </Section>
+
+      {notes && (
+        <Section style={notesBox}>
+          <Text style={notesTitle}>📝 Notas del cliente:</Text>
+          <Text style={notesText}>{notes}</Text>
+        </Section>
+      )}
+
+      <Section style={buttonContainer}>
+        <Button style={button} href={dashboardUrl}>
+          Ver solicitudes pendientes
+        </Button>
+      </Section>
+
+      <Text style={footerNote}>
+        Los datos de arriba los escribi&oacute; la persona en un formulario
+        p&uacute;blico. La solicitud sigue pendiente hasta que alguien de la
+        cl&iacute;nica la marque como atendida en el panel.
+      </Text>
+    </BaseLayout>
+  );
+}
+
 // Styles
+const buttonContainer = {
+  textAlign: 'center' as const,
+  margin: '0 0 30px 0',
+};
+
+const button = {
+  backgroundColor: BRAND_COLOR,
+  borderRadius: '6px',
+  color: '#ffffff',
+  fontSize: '16px',
+  fontWeight: '600',
+  textDecoration: 'none',
+  padding: '12px 24px',
+};
+
 const greeting = {
   margin: '0 0 20px 0',
   color: '#333333',

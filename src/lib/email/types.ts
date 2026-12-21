@@ -252,6 +252,7 @@ export interface AppointmentRescheduledData extends BaseEmailData {
 export interface AppointmentStaffNotificationData extends BaseEmailData {
   template: 'appointment-staff-notification';
   data: {
+    variant?: 'assigned';
     appointmentId: string;
     staffName: string;
     petName: string;
@@ -264,6 +265,35 @@ export interface AppointmentStaffNotificationData extends BaseEmailData {
     serviceName: string;
     clinicName: string;
     notes?: string;
+  };
+}
+
+/**
+ * Booking Request Notification Email Data
+ *
+ * A request sent from the public booking page, which nobody has confirmed
+ * yet. It shares the staff notification template key (and its EmailTemplate
+ * enum value in the database) and is told apart by data.variant.
+ */
+export interface BookingRequestNotificationData extends BaseEmailData {
+  template: 'appointment-staff-notification';
+  data: {
+    variant: 'booking-request';
+    requestId: string;
+    /** Who is greeted: the owner or administrator receiving this copy */
+    staffName: string;
+    petName: string;
+    ownerName: string;
+    ownerPhone?: string;
+    ownerEmail?: string;
+    /** An instant on the requested clinic day; formatted with the email timeZone */
+    requestedDate?: Date;
+    /** Clinic wall-clock time, HH:mm */
+    requestedTime?: string;
+    serviceName?: string;
+    clinicName: string;
+    notes?: string;
+    dashboardUrl: string;
   };
 }
 
@@ -387,6 +417,7 @@ export type EmailData =
   | AppointmentCancellationData
   | AppointmentRescheduledData
   | AppointmentStaffNotificationData
+  | BookingRequestNotificationData
   | LowStockAlertData
   | TreatmentReminderData
   | NewUserRegistrationData
