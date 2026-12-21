@@ -1,6 +1,6 @@
 {
   "name": "vetify",
-  "version": "1.15.0",
+  "version": "1.15.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -132,7 +132,7 @@
     "framer-motion": "^12.6.3",
     "import-in-the-middle": "^1.14.2",
     "jsonwebtoken": "^9.0.3",
-    "jspdf": "^4.0.0",
+    "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.7",
     "lucide-react": "^0.487.0",
     "luxon": "^3.7.2",
