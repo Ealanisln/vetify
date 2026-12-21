@@ -7,6 +7,25 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+## [1.16.0] - 2026-12-21
+
+### Agregado
+- **Aviso de solicitudes de reserva.** Cuando alguien pide una cita desde la página pública, el dueño y los administradores de la clínica reciben un correo con los datos. El inicio muestra las solicitudes pendientes, y se pueden marcar como atendidas o descartar.
+- **Siete días para actualizar el pago.** Si falla el cobro de la suscripción, la clínica conserva el acceso durante 7 días. El inicio muestra la fecha límite y un botón para actualizar el método de pago.
+
+### Cambiado
+- **Elegir plan al terminar la prueba.** "Suscribirse Ahora" abre la página de precios con todos los planes, en lugar de ir directo al pago del plan Profesional.
+- **Prueba gratis una sola vez.** Una clínica que ya tuvo su periodo de prueba no recibe otro al volver a suscribirse.
+
+### Corregido
+- **Cambio de plan.** El plan actual se cancela hasta que el nuevo queda activo. Abrir la página de pago y salir ya no afecta la suscripción.
+- **Estado de la suscripción.** Los avisos de una suscripción anterior ya no cambian el estado de la actual.
+- **Sucursales.** El panel ya no vuelve a pedir la lista de sucursales cada vez que se cambia de una a otra.
+
+### Seguridad
+- **Acceso del personal.** Quien se desactiva o se elimina del equipo pierde el acceso a la clínica de inmediato, y lo recupera si se reactiva o se vuelve a invitar. No se puede desactivar al dueño ni el registro propio.
+- **Actualizaciones de seguridad.** Se actualizaron componentes del servidor a versiones con parches recientes.
+
 ## [1.15.1] - 2026-12-21
 
 ### Modificado
