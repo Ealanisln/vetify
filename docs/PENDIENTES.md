@@ -2,15 +2,16 @@
 
 Lista viva de lo que falta. Lo más importante va arriba. Cuando algo se cierre, se marca con `[x]`, se anota la fecha y el PR, y se mueve a "Cerrados".
 
-Última actualización: 21/Dic/2026 (v1.15.1 en prod desde el 21/Dic, con la tanda 7 y `jspdf` 4.2.1)
+Última actualización: 21/Dic/2026 (v1.15.1 en prod; las tandas 8 y 9 salen con v1.16.0)
 
 ## Seguridad (revisión de prod del 3/Dic)
 
 - [x] **Next.js atrasado en parches de seguridad.** Prod corría `next` 15.5.9; `pnpm audit` reportaba un bypass del middleware (ahí vive la auth) y un RCE en el optimizador de imágenes vía `sharp`. Subido a 15.5.29 con `sharp` 0.35.6 y Node `>=20.9.0`. `pnpm audit --prod` bajó de 247 avisos (7 críticos) a 209 (4 críticos). _PR #281, en prod con v1.15.1 desde el 21/Dic._
 - [ ] **Rate limiting apagado en prod.** `/api/health` reporta Redis `not_configured`: faltan `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` en Vercel prod, así que el middleware no limita ninguna ruta de API. Es configuración, sin código. Lo hace Emmanuel.
-- [ ] **`jsrsasign` (crítico, 6 avisos).** Entra por el SDK de Kinde (`@kinde-oss/kinde-auth-nextjs` 2.8.0), que lo usa para validar los JWT del login; uno de los avisos es un bypass de verificación de firma, así que está en el camino de las peticiones. Arreglarlo es subir el SDK de Kinde: es código de auth y requiere decisión.
+- [x] **`jsrsasign` (crítico, 6 avisos).** Fijado en 11.1.5. El login no estaba expuesto por esto: `@kinde/jwt-validator` trae su propia copia de la librería y solo la carga si falta WebCrypto. _PR #291, 21/Dic._
 - [x] **`jspdf` 4.0.0 (crítico).** Inyección de HTML al abrir el PDF en una ventana nueva; la app solo descarga los PDFs, así que no usaba esa ruta. Subido a 4.2.1: el reporte de sucursal, el comparativo y el QR salen idénticos a los de 4.0.0. _PR #284, en prod con v1.15.1 desde el 21/Dic._
-- [ ] **Avisos `high` en SDKs de servidor:** `stripe>qs`, `cloudinary>lodash`, `@supabase/realtime-js>ws`, `square>axios/form-data`, `next>postcss`. Revisar cuáles son alcanzables. `nanoid` 5.1.5 tiene avisos pero no es explotable aquí: solo se llama con longitud fija (`src/lib/invitations/invitation-token.ts:107`, `src/lib/setup/setup-token.ts:23`).
+- [x] **Avisos `high` en SDKs de servidor.** Se quitó `square`, `react-email` pasó a dependencias de desarrollo y se actualizaron las transitivas. Con #291, `pnpm audit --prod` bajó de 177 avisos (3 críticos) a 63 (2 críticos). _PR #287, 21/Dic._
+- [ ] **Avisos que quedan (63: 2 críticos y 28 `high`).** Revisar cuáles son alcanzables. Uno de los pasos conocidos es subir Sentry a 10.75 o posterior.
 
 ## Prioridad 0: no negociable
 
@@ -41,7 +42,7 @@ Lista viva de lo que falta. Lo más importante va arriba. Cuando algo se cierre,
     - [x] ✔ **Reinvitar tras expirar falla siempre.** `TenantInvitation.staffId` es `@unique` y `generateStaffInvitation` revoca la invitación y luego crea otra con el mismo `staffId`. El toast muestra el error de Prisma en inglés. _Resuelto en el PR de P0 (12/Nov)._
     - [x] **Aceptar con otro correo es un callejón sin salida.** Da 403 sin opción de cerrar sesión, y al ir a `/dashboard` el invitado termina creando su propia clínica. Para la llamada: abrir el link en incógnito. _Resuelto en el PR de P0 (12/Nov)._
     - [x] **Un invitado que ya tiene clínica** recibe un 500 genérico. _Resuelto en el PR de P0 (12/Nov)._
-    - [ ] Menores: no se aplica el límite de staff del plan, desactivar a alguien no le quita el acceso, no se puede cancelar una invitación, las invitaciones expiradas siguen como "pendientes" y los nombres de rol en el correo no coinciden con la app. _En el PR de P0: las invitaciones expiradas ya se marcan como expiradas y los roles del correo coinciden con la app. El resto queda en "Decisiones pendientes"._
+    - [ ] Menores: no se aplica el límite de staff del plan, ~~desactivar a alguien no le quita el acceso~~ (#295), no se puede cancelar una invitación, las invitaciones expiradas siguen como "pendientes" y los nombres de rol en el correo no coinciden con la app. _En el PR de P0: las invitaciones expiradas ya se marcan como expiradas y los roles del correo coinciden con la app. El resto queda en "Decisiones pendientes"._
     - ✔ Héctor sí ve "Agregar Personal": su staff es "Administrador", activo y ligado.
 
     **Tests:** ~~los de integración de servicios e invitaciones solo prueban `prismaMock`~~ ahora llaman las rutas reales (#252). ~~Los E2E de settings buscan test IDs que no existen~~ ya están alineados (#255).
@@ -95,22 +96,34 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [x] `ApiKeyManagement` ya no usa `alert()`, `confirm()` ni `prompt()`: modales `EditApiKeyModal` y `DeleteApiKeyDialog` y toasts, como en #275. _PR #280, 10/Dic._
 
 **Tanda 7 (no requería decisión):** mergeada el 10/Dic (#281, #280, #282) y en prod con v1.15.1 desde el 21/Dic. Lo que salió de su revisión:
-- [ ] Tests unitarios faltantes en #280: cerrar el modal sin cambiar el nombre, Escape con una petición en curso y el texto del botón "Desactivar" después de un error.
-- [ ] `useCurrentLocation` vuelve a pedir `/api/locations` cada vez que cambia la sucursal, porque `fetchLocations` depende de `currentLocation` (`src/hooks/useCurrentLocation.ts:107`). Una petición de más; no rompe nada.
-- [ ] Tests sensibles a carga que pueden fallar en CI con la máquina ocupada: `__tests__/unit/lib/auth.test.ts:234` (menos de 1 ms), `__tests__/unit/api/reports/location.test.ts:386-404` (1,000 iteraciones en menos de 10 ms) y `__tests__/unit/performance/performance.test.ts` (50-200 ms).
-- [ ] El pre-commit reescribe `.env.local` con URLs de localhost (`scripts/env-config.mjs localhost`) en cada commit. En los worktrees no importa porque está en `.gitignore`, pero sorprende.
+- [x] Tests unitarios faltantes en #280: cerrar el modal sin cambiar el nombre, Escape con una petición en curso y el texto del botón "Desactivar" después de un error. _PR #290, 21/Dic._
+- [x] `useCurrentLocation` vuelve a pedir `/api/locations` cada vez que cambia la sucursal, porque `fetchLocations` depende de `currentLocation` (`src/hooks/useCurrentLocation.ts:107`). Una petición de más; no rompe nada. _PR #288, 21/Dic._
+- [x] Tests sensibles a carga que pueden fallar en CI con la máquina ocupada: `__tests__/unit/lib/auth.test.ts:234` (menos de 1 ms), `__tests__/unit/api/reports/location.test.ts:386-404` (1,000 iteraciones en menos de 10 ms) y `__tests__/unit/performance/performance.test.ts` (50-200 ms). _PR #290, 21/Dic._
+- [x] El pre-commit reescribe `.env.local` con URLs de localhost (`scripts/env-config.mjs localhost`) en cada commit. En los worktrees no importa porque está en `.gitignore`, pero sorprende. _PR #289, 21/Dic. `pnpm test:integration` todavía lo reescribe._
 
 **Requiere decisión (💳 cobro/permisos, 🗄 esquema):**
-- [ ] 💳 Cambiar de plan cancela la suscripción antes de cobrar la nueva.
-- [ ] 💳 Los eventos de una suscripción vieja pisan a la actual.
-- [ ] 💳 "Suscribirse Ahora" siempre cobra Profesional.
-- [ ] 💳 No hay periodo de gracia para PAST_DUE.
-- [ ] 💳 Promociones aplicadas dos veces, y 30 días extra al volver a suscribirse.
+- [x] 💳 Cambiar de plan cancela la suscripción antes de cobrar la nueva. _PR #294, 21/Dic._
+- [x] 💳 Los eventos de una suscripción vieja pisan a la actual. _PR #294, 21/Dic._
+- [x] 💳 "Suscribirse Ahora" siempre cobra Profesional. _Ahora lleva a `/precios`. PR #292, 21/Dic._
+- [x] 💳 No hay periodo de gracia para PAST_DUE. _7 días desde el cobro fallido, con aviso en el inicio. PR #292, 21/Dic._
+- [x] 💳 Promociones aplicadas dos veces, y 30 días extra al volver a suscribirse. _PR #294, 21/Dic._
 - [ ] 💳 El acceso solo se valida en algunas rutas, las API keys siguen después de vencer y no hay permisos por rol en las rutas clínicas.
 - [ ] 🗄 `Staff.email` es único entre clínicas, y eso impide el alta de algunas personas.
-- [ ] **Reserva pública: hoy nadie en la clínica se entera de las solicitudes.** La propuesta es mandarle un correo al dueño y a los admins con el resumen y un link al dashboard, más un contador de pendientes en el dashboard. Los contactos que da quien reserva ya se guardan en `reviewNotes`.
+- [x] **Reserva pública: nadie en la clínica se enteraba de las solicitudes.** Ahora llega un correo al dueño y a los administradores, y el inicio muestra las pendientes con botones para atender o descartar. _PR #293, 21/Dic._
 - [ ] **6 clínicas tienen el slug terminado en guion** (por ejemplo `kvet-`), por un nombre con espacio al final. Ya no pasa en altas nuevas. Corregirlas rompería los links que ya hayan compartido: decidir si se avisa y se cambia.
-- [ ] El correo de "trial vencido" llega 6 días tarde (una columna nueva o leer el EmailLog).
+- [x] El correo de "trial vencido" llegaba 6 días tarde. _Ya estaba resuelto desde el 12/Nov (commit 3000384)._
+
+**Tandas 8 y 9 (21/Dic):** #287 a #295, salen con v1.16.0. Lo que salió de su revisión:
+- [ ] 💳 `/api/checkout` acepta a cualquier persona del equipo; restringirlo a administradores.
+- [ ] 💳 Al cambiar de plan no se devuelven ni se descuentan los días que quedaban del plan anterior.
+- [ ] 💳 Si falla el cobro, la clínica solo ve el aviso en el inicio; no recibe correo.
+- [ ] 💳 Si falla el cobro de un cambio de plan a mitad del periodo, los 7 días cuentan desde que empezó el periodo y pueden ya haberse cumplido.
+- [ ] 🗄 El dueño es el `User` con la cuenta más antigua. Si un invitado ya tenía cuenta antes, la protección del dueño le toca a él. Se corrige con un `Tenant.ownerId`.
+- [ ] Las API keys que creó alguien dado de baja siguen funcionando.
+- [ ] El correo de solicitudes de reserva no se puede apagar, y no hay tope diario por clínica.
+- [ ] Marcar una solicitud como atendida no crea la cita; hay que agendarla a mano.
+- [ ] `OnboardingForm.errors.test.tsx` falló una vez con la máquina cargada.
+- [ ] `__tests__/unit/lib/auth.test.ts` prueba funciones que no existen en `src/lib/auth.ts`: reescribirlo o borrarlo.
 
 **La red de pruebas:**
 - [x] Sesión de prueba para E2E. En lugar de `/api/test-auth`, el job de E2E apunta `KINDE_ISSUER_URL` a un issuer falso en `127.0.0.1` que firma los tokens; el código de auth de la app no cambia. Guardas: `TEST_AUTH_ENABLED`, sin `VERCEL`/`VERCEL_ENV` y un secreto aleatorio por corrida. _PR #255._
@@ -144,9 +157,8 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [ ] **Horarios duplicados:** un índice único parcial en `BusinessHours (tenantId, dayOfWeek) WHERE locationId IS NULL`. Es una migración y primero hay que limpiar los duplicados que ya existan.
 - [ ] **Equipo:**
   - Aplicar el límite de staff del plan.
-  - Quitar el acceso al desactivar a alguien.
+  - ~~Quitar el acceso al desactivar a alguien.~~ _PR #295, 21/Dic._
   - Una ruta y una pantalla para cancelar invitaciones.
-  - Revisar `isTenantOwner`, que hoy toma al `User` más antiguo como dueño.
   - Revisar el `canWrite` de la página de staff, que no tiene el fallback para el dueño.
   - `Staff.email` es único entre clínicas, así que una persona no puede ser staff en dos.
 - [ ] **Servicios:**
