@@ -18,8 +18,28 @@ export function isLiveSubscriptionStatus(status: string): boolean {
 }
 
 /**
- * Cancel every other billable subscription of the customer once `current` is
- * confirmed live (paid, or in a Stripe trial).
+ * True when `other` was created before `current`, so `current` replaces it.
+ *
+ * Only older subscriptions are superseded: the event (or success URL) of an
+ * earlier checkout can be processed after the clinic already paid a later
+ * one, and it must not cancel the plan just paid.
+ *
+ * Tie (same `created` second): the lower id is the superseded one. Cancelling
+ * neither would leave two live subscriptions charging the clinic, and
+ * cancelling "the other" from each side could cancel both. An order that does
+ * not depend on which one is being processed leaves exactly one alive.
+ */
+function isSupersededBy(other: Stripe.Subscription, current: Stripe.Subscription): boolean {
+  if (other.created !== current.created) {
+    return other.created < current.created;
+  }
+  return other.id < current.id;
+}
+
+/**
+ * Cancel the older billable subscriptions of the customer once `current` is
+ * confirmed live (paid, or in a Stripe trial). Newer ones are never touched:
+ * processing the newer one is what cancels `current`.
  *
  * This is the only place a plan change through Checkout cancels anything, and
  * it runs after the payment: opening Checkout never touches the plan the
@@ -53,7 +73,11 @@ export async function cancelSupersededSubscriptions(
 
   const cancelled: string[] = [];
   for (const other of subscriptions.data) {
-    if (other.id === current.id || !BILLABLE_STATUSES.includes(other.status)) {
+    if (
+      other.id === current.id ||
+      !BILLABLE_STATUSES.includes(other.status) ||
+      !isSupersededBy(other, current)
+    ) {
       continue;
     }
     await stripe.subscriptions.cancel(other.id, undefined, {

@@ -60,10 +60,14 @@ const makeP2002 = () =>
   });
 
 // Test data factories
-const createMockSubscription = (overrides = {}): Partial<Stripe.Subscription> => ({
+// Subscriptions other than the default one are older unless a test says otherwise
+const SUB_CREATED = 1_800_000_000;
+
+const createMockSubscription = (overrides: Record<string, unknown> = {}): Partial<Stripe.Subscription> => ({
   id: 'sub_test_123',
   status: 'active',
   customer: 'cus_test_123',
+  created: !overrides.id || overrides.id === 'sub_test_123' ? SUB_CREATED : SUB_CREATED - 86400 * 30,
   current_period_start: Math.floor(Date.now() / 1000),
   current_period_end: Math.floor(Date.now() / 1000) + 86400 * 30,
   trial_start: null,
@@ -313,6 +317,45 @@ describe('Stripe Webhook API Integration Tests', () => {
       await POST(createMockRequest({}));
 
       expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+    });
+
+    it('should not cancel a newer subscription when an older checkout event arrives late', async () => {
+      // Checkout A completed, its event was delayed; the clinic already paid B
+      const session = createMockSession({ subscription: 'sub_a' });
+      const subscriptionA = createMockSubscription({ id: 'sub_a', created: SUB_CREATED - 3600 });
+      const subscriptionB = createMockSubscription({ id: 'sub_b', created: SUB_CREATED });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscriptionA);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscriptionB, subscriptionA] });
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+    });
+
+    it('should cancel the older subscription when the newer checkout event is processed', async () => {
+      // Counterpart of the test above: B's own event is what removes A
+      const session = createMockSession({ subscription: 'sub_b' });
+      const subscriptionA = createMockSubscription({ id: 'sub_a', created: SUB_CREATED - 3600 });
+      const subscriptionB = createMockSubscription({ id: 'sub_b', created: SUB_CREATED });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscriptionB);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscriptionB, subscriptionA] });
+      mockStripe.subscriptions.cancel.mockResolvedValue({});
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      await POST(createMockRequest({}));
+
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_a', undefined, {
+        idempotencyKey: 'cancel-superseded:sub_b:sub_a',
+      });
     });
 
     it('should sync the new subscription before cancelling the old one', async () => {

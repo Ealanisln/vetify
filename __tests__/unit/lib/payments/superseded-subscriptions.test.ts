@@ -14,8 +14,12 @@ const list = jest.fn();
 const cancel = jest.fn();
 const stripeMock = { subscriptions: { list, cancel } } as unknown as Stripe;
 
-const sub = (id: string, status: string) =>
-  ({ id, status, customer: 'cus_1' }) as unknown as Stripe.Subscription;
+const NOW = 1_800_000_000;
+const DAY = 86400;
+
+// Old subscriptions default to "created a month before the new one"
+const sub = (id: string, status: string, created = NOW - 30 * DAY) =>
+  ({ id, status, customer: 'cus_1', created }) as unknown as Stripe.Subscription;
 
 describe('cancelSupersededSubscriptions', () => {
   beforeEach(() => {
@@ -24,7 +28,7 @@ describe('cancelSupersededSubscriptions', () => {
   });
 
   it('cancels the other active, trialing and past_due subscriptions, never the new one', async () => {
-    const current = sub('sub_new', 'active');
+    const current = sub('sub_new', 'active', NOW);
     list.mockResolvedValue({
       data: [
         current,
@@ -43,7 +47,7 @@ describe('cancelSupersededSubscriptions', () => {
   });
 
   it('leaves subscriptions that are already finished or never started alone', async () => {
-    const current = sub('sub_new', 'active');
+    const current = sub('sub_new', 'active', NOW);
     list.mockResolvedValue({
       data: [
         current,
@@ -61,7 +65,7 @@ describe('cancelSupersededSubscriptions', () => {
   });
 
   it('uses an idempotency key that is stable across the webhook and the checkout return', async () => {
-    const current = sub('sub_new', 'trialing');
+    const current = sub('sub_new', 'trialing', NOW);
     list.mockResolvedValue({ data: [current, sub('sub_old', 'active')] });
 
     await cancelSupersededSubscriptions(stripeMock, current);
@@ -71,10 +75,41 @@ describe('cancelSupersededSubscriptions', () => {
     });
   });
 
+  it('never cancels a subscription newer than the one being processed', async () => {
+    // A's event is delayed or redelivered after the clinic already paid B
+    const a = sub('sub_a', 'active', NOW - DAY);
+    const b = sub('sub_b', 'active', NOW);
+    list.mockResolvedValue({ data: [b, a] });
+
+    const cancelled = await cancelSupersededSubscriptions(stripeMock, a);
+
+    expect(cancelled).toEqual([]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('cancels the older one when the newer subscription is processed', async () => {
+    const a = sub('sub_a', 'active', NOW - DAY);
+    const b = sub('sub_b', 'active', NOW);
+    list.mockResolvedValue({ data: [b, a] });
+
+    const cancelled = await cancelSupersededSubscriptions(stripeMock, b);
+
+    expect(cancelled).toEqual(['sub_a']);
+  });
+
+  it('breaks a same-second tie by id, so exactly one subscription survives whichever is processed', async () => {
+    const a = sub('sub_a', 'active', NOW);
+    const b = sub('sub_b', 'active', NOW);
+    list.mockResolvedValue({ data: [a, b] });
+
+    expect(await cancelSupersededSubscriptions(stripeMock, a)).toEqual([]);
+    expect(await cancelSupersededSubscriptions(stripeMock, b)).toEqual(['sub_a']);
+  });
+
   it.each(['incomplete', 'incomplete_expired', 'canceled', 'unpaid', 'past_due'])(
     'cancels nothing when the new subscription is %s (payment did not complete)',
     async (status) => {
-      const current = sub('sub_new', status);
+      const current = sub('sub_new', status, NOW);
       list.mockResolvedValue({ data: [current, sub('sub_old', 'active')] });
 
       const cancelled = await cancelSupersededSubscriptions(stripeMock, current);
