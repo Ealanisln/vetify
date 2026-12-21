@@ -67,6 +67,9 @@ describe('useCurrentLocation Hook', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // clearAllMocks keeps implementations; without a reset, a mockResolvedValue
+    // from an earlier test answers this test's extra fetches.
+    mockFetch.mockReset();
     localStorageMock.clear();
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
   });
@@ -495,7 +498,9 @@ describe('useCurrentLocation Hook', () => {
       });
 
       it('should return false with 1 location', async () => {
-        mockFetch.mockResolvedValueOnce(
+        // The hook fetches again once it selects a location, so every call
+        // must return the same single location.
+        mockFetch.mockResolvedValue(
           createMockApiResponse([createMockLocation()])
         );
 

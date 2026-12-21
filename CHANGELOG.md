@@ -7,6 +7,14 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+## [1.15.1] - 2026-12-21
+
+### Modificado
+- **Editar y eliminar API keys.** Editar abre un formulario y eliminar pide confirmación dentro de la aplicación, en lugar de las ventanas del navegador. Los resultados y los errores se muestran como avisos en pantalla.
+
+### Seguridad
+- **Actualizaciones de seguridad.** Se actualizaron el framework de la aplicación, el procesamiento de imágenes y la generación de PDFs a versiones con los parches de seguridad más recientes.
+
 ## [1.15.0] - 2026-11-17
 
 ### Agregado

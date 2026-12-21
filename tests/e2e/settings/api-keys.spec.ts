@@ -157,39 +157,35 @@ test.describe('API Key Management', () => {
   });
 
   test.describe('Edit API Key', () => {
-    test('should rename a key from the edit prompt', async ({ page }) => {
+    test('should rename a key from the edit modal', async ({ page }) => {
       await openApiTab(page);
       const name = await createKey(page, 'Edit Test Key');
       const newName = `Renamed Key ${Date.now()}`;
 
-      page.once('dialog', async (dialog) => {
-        expect(dialog.type()).toBe('prompt');
-        expect(dialog.defaultValue()).toBe(name);
-        await dialog.accept(newName);
-      });
       await keyCard(page, name).getByRole('button', { name: 'Editar' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Editar Clave de API' });
+      const input = dialog.getByLabel(/Nombre/);
+      await expect(input).toHaveValue(name);
+      await input.fill(newName);
+      await dialog.getByRole('button', { name: 'Guardar Cambios' }).click();
 
+      await expect(dialog).not.toBeVisible();
       await expect(keyCard(page, newName)).toBeVisible();
       await expect(page.getByRole('heading', { name, exact: true })).not.toBeVisible();
     });
   });
 
   test.describe('Delete API Key', () => {
-    test('should keep the key when the confirmation is dismissed', async ({ page }) => {
+    test('should keep the key when the confirmation is cancelled', async ({ page }) => {
       await openApiTab(page);
       const name = await createKey(page, 'Keep Test Key');
 
-      const dialogShown = new Promise<void>((resolve) => {
-        page.once('dialog', async (dialog) => {
-          expect(dialog.type()).toBe('confirm');
-          expect(dialog.message()).toContain('Estás seguro');
-          await dialog.dismiss();
-          resolve();
-        });
-      });
       await keyCard(page, name).getByRole('button', { name: 'Eliminar' }).click();
-      await dialogShown;
+      const dialog = page.getByRole('alertdialog', { name: 'Eliminar Clave de API' });
+      await expect(dialog).toContainText('Estás seguro');
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
 
+      await expect(dialog).not.toBeVisible();
       await expect(keyCard(page, name)).toBeVisible();
     });
 
@@ -197,9 +193,11 @@ test.describe('API Key Management', () => {
       await openApiTab(page);
       const name = await createKey(page, 'Delete Test Key');
 
-      page.once('dialog', (dialog) => dialog.accept());
       await keyCard(page, name).getByRole('button', { name: 'Eliminar' }).click();
+      const dialog = page.getByRole('alertdialog', { name: 'Eliminar Clave de API' });
+      await dialog.getByRole('button', { name: 'Eliminar' }).click();
 
+      await expect(dialog).not.toBeVisible();
       await expect(page.getByRole('heading', { name, exact: true })).not.toBeVisible();
       // Still gone after a reload, so it was deleted on the server
       await openApiTab(page);
@@ -270,11 +268,13 @@ test.describe('API Key Management', () => {
       await openApiTab(page);
 
       // Delete every key of the clinic, then the empty state must show
-      page.on('dialog', (dialog) => dialog.accept());
       const deleteButtons = page.getByRole('button', { name: 'Eliminar' });
+      const confirmDialog = page.getByRole('alertdialog', { name: 'Eliminar Clave de API' });
       while ((await deleteButtons.count()) > 0) {
         const remaining = await deleteButtons.count();
         await deleteButtons.first().click();
+        await confirmDialog.getByRole('button', { name: 'Eliminar' }).click();
+        await expect(confirmDialog).not.toBeVisible();
         await expect(deleteButtons).toHaveCount(remaining - 1);
       }
 
