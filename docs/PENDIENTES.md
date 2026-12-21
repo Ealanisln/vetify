@@ -2,14 +2,14 @@
 
 Lista viva de lo que falta. Lo más importante va arriba. Cuando algo se cierre, se marca con `[x]`, se anota la fecha y el PR, y se mueve a "Cerrados".
 
-Última actualización: 10/Dic/2026 (v1.15.0 en prod desde el 17/Nov; tanda 7, #280 a #282, mergeada a `development` el 10/Dic y sin liberar a `main`)
+Última actualización: 21/Dic/2026 (v1.15.1 en prod desde el 21/Dic, con la tanda 7 y `jspdf` 4.2.1)
 
 ## Seguridad (revisión de prod del 3/Dic)
 
-- [x] **Next.js atrasado en parches de seguridad.** Prod corría `next` 15.5.9; `pnpm audit` reportaba un bypass del middleware (ahí vive la auth) y un RCE en el optimizador de imágenes vía `sharp`. Subido a 15.5.29 con `sharp` 0.35.6 y Node `>=20.9.0`. `pnpm audit --prod` bajó de 247 avisos (7 críticos) a 209 (4 críticos). _PR #281, en `development` desde el 10/Dic; falta el release._
+- [x] **Next.js atrasado en parches de seguridad.** Prod corría `next` 15.5.9; `pnpm audit` reportaba un bypass del middleware (ahí vive la auth) y un RCE en el optimizador de imágenes vía `sharp`. Subido a 15.5.29 con `sharp` 0.35.6 y Node `>=20.9.0`. `pnpm audit --prod` bajó de 247 avisos (7 críticos) a 209 (4 críticos). _PR #281, en prod con v1.15.1 desde el 21/Dic._
 - [ ] **Rate limiting apagado en prod.** `/api/health` reporta Redis `not_configured`: faltan `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` en Vercel prod, así que el middleware no limita ninguna ruta de API. Es configuración, sin código. Lo hace Emmanuel.
 - [ ] **`jsrsasign` (crítico, 6 avisos).** Entra por el SDK de Kinde (`@kinde-oss/kinde-auth-nextjs` 2.8.0), que lo usa para validar los JWT del login; uno de los avisos es un bypass de verificación de firma, así que está en el camino de las peticiones. Arreglarlo es subir el SDK de Kinde: es código de auth y requiere decisión.
-- [x] **`jspdf` 4.0.0 (crítico).** Inyección de HTML al abrir el PDF en una ventana nueva; la app solo descarga los PDFs, así que no usaba esa ruta. Subido a 4.2.1: el reporte de sucursal, el comparativo y el QR salen idénticos a los de 4.0.0. _Release v1.15.1._
+- [x] **`jspdf` 4.0.0 (crítico).** Inyección de HTML al abrir el PDF en una ventana nueva; la app solo descarga los PDFs, así que no usaba esa ruta. Subido a 4.2.1: el reporte de sucursal, el comparativo y el QR salen idénticos a los de 4.0.0. _PR #284, en prod con v1.15.1 desde el 21/Dic._
 - [ ] **Avisos `high` en SDKs de servidor:** `stripe>qs`, `cloudinary>lodash`, `@supabase/realtime-js>ws`, `square>axios/form-data`, `next>postcss`. Revisar cuáles son alcanzables. `nanoid` 5.1.5 tiene avisos pero no es explotable aquí: solo se llama con longitud fija (`src/lib/invitations/invitation-token.ts:107`, `src/lib/setup/setup-token.ts:23`).
 
 ## Prioridad 0: no negociable
@@ -94,7 +94,7 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [x] Un test de unit fallaba a veces en el pre-commit. Se encontraron dos tests que dependían del orden (`useCurrentLocation.test.ts` y `usePushNotifications.test.ts`: mocks que se quedaban de un test a otro y llamadas sin esperar). El hook ahora solo corre los tests relacionados con lo que cambió y, si falla, guarda el output en `<git-dir>/pre-commit-jest-failures.log`. No es seguro que fuera la falla de #264 y #266: lo más probable es que fuera presión de recursos, antes del tope de 2 workers de #279. _PR #282, 10/Dic._
 - [x] `ApiKeyManagement` ya no usa `alert()`, `confirm()` ni `prompt()`: modales `EditApiKeyModal` y `DeleteApiKeyDialog` y toasts, como en #275. _PR #280, 10/Dic._
 
-**Tanda 7 (no requería decisión):** mergeada el 10/Dic a `development` (#281, #280, #282); falta el release a `main`. Lo que salió de su revisión:
+**Tanda 7 (no requería decisión):** mergeada el 10/Dic (#281, #280, #282) y en prod con v1.15.1 desde el 21/Dic. Lo que salió de su revisión:
 - [ ] Tests unitarios faltantes en #280: cerrar el modal sin cambiar el nombre, Escape con una petición en curso y el texto del botón "Desactivar" después de un error.
 - [ ] `useCurrentLocation` vuelve a pedir `/api/locations` cada vez que cambia la sucursal, porque `fetchLocations` depende de `currentLocation` (`src/hooks/useCurrentLocation.ts:107`). Una petición de más; no rompe nada.
 - [ ] Tests sensibles a carga que pueden fallar en CI con la máquina ocupada: `__tests__/unit/lib/auth.test.ts:234` (menos de 1 ms), `__tests__/unit/api/reports/location.test.ts:386-404` (1,000 iteraciones en menos de 10 ms) y `__tests__/unit/performance/performance.test.ts` (50-200 ms).

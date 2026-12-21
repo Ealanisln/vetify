@@ -52,6 +52,30 @@ describe('changelog-parser', () => {
       expect(entries[1].version).toBe('1.0.0');
     });
 
+    it('should parse "Cambiado" as the changed category', () => {
+      const content = `# Registro de Cambios
+
+## [1.15.0] - 2026-11-17
+
+### Agregado
+- Historial de entregas
+
+### Cambiado
+- Editar y eliminar webhooks
+
+### Corregido
+- Textos de webhooks
+`;
+
+      const [entry] = parseChangelog(content);
+
+      expect(entry.categories).toEqual({
+        added: ['Historial de entregas'],
+        changed: ['Editar y eliminar webhooks'],
+        fixed: ['Textos de webhooks'],
+      });
+    });
+
     it('should parse Spanish headers (Agregado, Corregido, Modificado, Seguridad)', () => {
       const content = `# Registro de Cambios
 
