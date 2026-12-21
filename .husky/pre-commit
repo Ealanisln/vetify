@@ -8,7 +8,9 @@ pnpm exec lint-staged
 # `__tests__/unit`), Jest ignores --changedSince and runs the whole suite.
 # Integration and e2e tests stay out through testPathIgnorePatterns; CI runs
 # the full suite.
-node scripts/env-config.mjs localhost > /dev/null || exit 1
+# Do not run scripts/env-config.mjs here: it rewrites the developer's
+# .env.local, and Jest never reads that file (next/jest skips .env.local when
+# NODE_ENV is test).
 
 # Failures are appended to a log in this checkout's git dir (one per worktree),
 # so an intermittent failure can still be inspected after a passing retry.
