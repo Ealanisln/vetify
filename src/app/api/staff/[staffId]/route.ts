@@ -7,6 +7,7 @@ import {
   updateStaffSchema
 } from '../../../../lib/staff';
 import { staffErrorResponse } from '../../../../lib/staff-errors';
+import { staffAccessDeniedResponseFor } from '../../../../lib/staff-access';
 
 /**
  * Helper to handle permission errors
@@ -18,6 +19,9 @@ function handleError(error: unknown, context: string) {
   if (known) {
     return NextResponse.json(known.body, { status: known.status });
   }
+
+  const denied = staffAccessDeniedResponseFor(error);
+  if (denied) return denied;
 
   if (error instanceof Error) {
     if (error.message.includes('Access denied')) {
@@ -61,12 +65,14 @@ export async function PUT(
 ) {
   try {
     // Only admins can update staff
-    const { tenant } = await requirePermission('staff', 'write');
+    const { tenant, user } = await requirePermission('staff', 'write');
     const { staffId: id } = await params;
     const body = await request.json();
 
     const validatedData = updateStaffSchema.parse(body);
-    const updatedStaff = await updateStaff(tenant.id as string, id, validatedData);
+    const updatedStaff = await updateStaff(tenant.id as string, id, validatedData, {
+      actorUserId: user.id,
+    });
 
     return NextResponse.json(updatedStaff);
   } catch (error) {
@@ -80,10 +86,10 @@ export async function DELETE(
 ) {
   try {
     // Only admins can delete staff
-    const { tenant } = await requirePermission('staff', 'delete');
+    const { tenant, user } = await requirePermission('staff', 'delete');
     const { staffId: id } = await params;
 
-    const result = await deleteStaff(tenant.id as string, id);
+    const result = await deleteStaff(tenant.id as string, id, { actorUserId: user.id });
 
     return NextResponse.json({
       success: true,

@@ -10,7 +10,7 @@ jest.mock('@kinde-oss/kinde-auth-nextjs/server', () => ({
 
 jest.mock('@/lib/prisma', () => ({
   prisma: {
-    tenant: { findFirst: jest.fn() },
+    user: { findUnique: jest.fn(), findFirst: jest.fn() },
   },
 }));
 
@@ -27,7 +27,21 @@ jest.mock('@/lib/payments/stripe', () => ({
 import { prisma } from '@/lib/prisma';
 import { POST } from '@/app/api/stripe/sync-subscription/route';
 
-const tenantMock = prisma.tenant as unknown as { findFirst: jest.Mock };
+const userMock = prisma.user as unknown as { findUnique: jest.Mock; findFirst: jest.Mock };
+
+// The route resolves the clinic through the user query, which carries the
+// caller's own staff row in that clinic
+const userOf = (tenant: Record<string, unknown> | null, staffActive = true) =>
+  tenant
+    ? {
+        id: 'user-1',
+        tenantId: tenant.id,
+        tenant: {
+          ...tenant,
+          staff: [{ id: 'staff-1', name: 'Test', position: 'MANAGER', email: null, isActive: staffActive, tenantId: tenant.id }],
+        },
+      }
+    : { id: 'user-1', tenantId: null, tenant: null };
 
 describe('POST /api/stripe/sync-subscription', () => {
   beforeEach(() => {
@@ -35,10 +49,9 @@ describe('POST /api/stripe/sync-subscription', () => {
     jest.spyOn(console, 'error').mockImplementation();
     mockIsAuthenticated.mockResolvedValue(true);
     mockGetUser.mockResolvedValue({ id: 'user-1' });
-    tenantMock.findFirst.mockResolvedValue({
-      id: 'tenant-1',
-      stripeSubscriptionId: 'sub_123',
-    });
+    userMock.findUnique.mockResolvedValue(
+      userOf({ id: 'tenant-1', stripeSubscriptionId: 'sub_123' })
+    );
   });
 
   afterEach(() => {
@@ -74,10 +87,9 @@ describe('POST /api/stripe/sync-subscription', () => {
   });
 
   it('returns synced false without calling Stripe when the tenant has no subscription', async () => {
-    tenantMock.findFirst.mockResolvedValue({
-      id: 'tenant-1',
-      stripeSubscriptionId: null,
-    });
+    userMock.findUnique.mockResolvedValue(
+      userOf({ id: 'tenant-1', stripeSubscriptionId: null })
+    );
 
     const response = await POST();
     const data = await response.json();
@@ -88,11 +100,23 @@ describe('POST /api/stripe/sync-subscription', () => {
   });
 
   it('returns 404 when the user has no tenant', async () => {
-    tenantMock.findFirst.mockResolvedValue(null);
+    userMock.findUnique.mockResolvedValue(userOf(null));
 
     const response = await POST();
 
     expect(response.status).toBe(404);
+  });
+
+  it('returns 403 to a deactivated staff member without calling Stripe', async () => {
+    userMock.findUnique.mockResolvedValue(
+      userOf({ id: 'tenant-1', stripeSubscriptionId: 'sub_123' }, false)
+    );
+    userMock.findFirst.mockResolvedValue({ id: 'owner-1' });
+
+    const response = await POST();
+
+    expect(response.status).toBe(403);
+    expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
   });
 
   it('returns synced false when the sync fails', async () => {

@@ -1,18 +1,68 @@
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 import { redirect } from "next/navigation";
 import { serializeTenant, serializeUser } from "./serializers";
-import { findOrCreateUser, findUserById, type FindOrCreateUserOptions } from "./db/queries/users";
+import {
+  findOrCreateUser,
+  findUserById,
+  getTenantOwnerId,
+  type FindOrCreateUserOptions,
+} from "./db/queries/users";
 import { UserWithTenant } from "@/types";
 import { prisma } from "./prisma";
 import type { StaffPositionType } from "./staff-positions";
 import { SubscriptionRequiredError } from "./subscription/subscription-required-error";
 import { hasSubscriptionAccess, type SubscriptionAccessTenant } from "./subscription/access";
+import {
+  STAFF_ACCESS_DENIED_CODE,
+  STAFF_ACCESS_DENIED_MESSAGE,
+  STAFF_ACCESS_DENIED_PATH,
+  StaffAccessDeniedError,
+  type ClinicAccess,
+  type StaffAccessDeniedReason,
+} from "./staff-access";
 
-export { SubscriptionRequiredError };
+export { SubscriptionRequiredError, StaffAccessDeniedError };
 
+export interface GetAuthenticatedUserOptions extends FindOrCreateUserOptions {
+  /**
+   * Return the user even when their access to the clinic is disabled.
+   * Only for the page that explains it; everything else must deny.
+   */
+  allowDeniedStaff?: boolean;
+}
+
+/**
+ * Deny a user whose staff access to their clinic is disabled.
+ *
+ * The same helpers serve pages and route handlers, so the error has to work
+ * for both: it is the redirect error of next/navigation (pages land on the
+ * explanation page) tagged with a code and an "Access denied" message (route
+ * handlers answer 403, see staffAccessDeniedResponseFor).
+ */
+function denyStaffAccess(reason: StaffAccessDeniedReason): never {
+  try {
+    redirect(STAFF_ACCESS_DENIED_PATH);
+  } catch (redirectError) {
+    if (redirectError && typeof redirectError === 'object') {
+      throw Object.assign(redirectError, {
+        message: STAFF_ACCESS_DENIED_MESSAGE,
+        code: STAFF_ACCESS_DENIED_CODE,
+        reason,
+      });
+    }
+  }
+
+  throw new StaffAccessDeniedError(reason);
+}
+
+/**
+ * The single place that resolves the signed-in user and their clinic.
+ * Denies deactivated or removed staff unless allowDeniedStaff is set.
+ */
 export async function getAuthenticatedUser(
-  options?: FindOrCreateUserOptions
+  options: GetAuthenticatedUserOptions = {}
 ): Promise<UserWithTenant> {
+  const { allowDeniedStaff, ...findOptions } = options;
   const { getUser } = getKindeServerSession();
   const kindeUser = await getUser();
   
@@ -21,17 +71,31 @@ export async function getAuthenticatedUser(
   }
 
   // Use centralized findOrCreateUser function to handle concurrent requests
-  return findOrCreateUser({
+  const user = await findOrCreateUser({
     id: kindeUser.id,
     email: kindeUser.email || '',
     firstName: kindeUser.given_name,
     lastName: kindeUser.family_name,
     name: `${kindeUser.given_name || ''} ${kindeUser.family_name || ''}`.trim(),
-  }, options);
+  }, findOptions);
+
+  if (user.clinicAccess?.denied && !allowDeniedStaff) {
+    denyStaffAccess(user.clinicAccess.denied);
+  }
+
+  return user;
 }
 
+/**
+ * Tenant of a user for callers that read the Kinde session themselves.
+ * Returns null when the user's staff access to the clinic is disabled.
+ */
 export async function getTenantForUser(userId: string) {
   const user = await findUserById(userId);
+
+  if (user?.clinicAccess?.denied) {
+    return null;
+  }
   
   // Serialize the tenant data to convert Decimal fields to numbers
   return serializeTenant(user?.tenant);
@@ -72,7 +136,17 @@ export async function requireAdmin() {
  * Returns user and tenant with all Decimal fields serialized to numbers.
  */
 export async function requireAuth() {
-  const user = await getAuthenticatedUser();
+  const { user, tenant } = await requireAuthWithAccess();
+  return { user, tenant };
+}
+
+/**
+ * requireAuth() plus the clinic access resolved with the user. The access
+ * details stay on the server: they are not part of the user object that
+ * pages hand to client components.
+ */
+async function requireAuthWithAccess() {
+  const { clinicAccess, ...user } = await getAuthenticatedUser();
 
   if (!user?.tenant) {
     // Redirect to onboarding if user doesn't have a tenant
@@ -90,7 +164,7 @@ export async function requireAuth() {
   const tenant = JSON.parse(JSON.stringify(serializedTenant));
   const cleanUser = JSON.parse(JSON.stringify(serializedUser));
 
-  return { user: cleanUser, tenant };
+  return { user: cleanUser, tenant, clinicAccess: clinicAccess as ClinicAccess | undefined };
 }
 
 /**
@@ -98,7 +172,8 @@ export async function requireAuth() {
  * Returns tenant with all Decimal fields serialized to numbers if present.
  */
 export async function getAuthenticatedUserWithOptionalTenant() {
-  const user = await getAuthenticatedUser();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { clinicAccess, ...user } = await getAuthenticatedUser();
 
   // Serialize both user and tenant if present
   const serializedUser = serializeUser(user);
@@ -206,24 +281,30 @@ export async function getStaffForUser(userId: string): Promise<StaffInfo | null>
  * Returns user, tenant, and staff info
  */
 export async function requireAuthWithStaff() {
-  const { user, tenant } = await requireAuth();
-  const staff = await getStaffForUser(user.id);
-
+  const { user, tenant, staff } = await requireAuthWithStaffAccess();
   return { user, tenant, staff };
+}
+
+async function requireAuthWithStaffAccess() {
+  const { user, tenant, clinicAccess } = await requireAuthWithAccess();
+
+  // The staff row normally comes with the user query; only a user object
+  // without access details needs the lookup
+  const staff: StaffInfo | null = clinicAccess
+    ? clinicAccess.staff && {
+        ...clinicAccess.staff,
+        position: clinicAccess.staff.position as StaffPositionType,
+      }
+    : await getStaffForUser(user.id);
+
+  return { user, tenant, staff, isOwner: clinicAccess?.isOwner ?? null };
 }
 
 /**
  * Check if a user is the owner of a tenant (first user to join)
  */
 async function isTenantOwner(userId: string, tenantId: string): Promise<boolean> {
-  // Find the first user who joined this tenant (by createdAt)
-  const firstUser = await prisma.user.findFirst({
-    where: { tenantId },
-    orderBy: { createdAt: 'asc' },
-    select: { id: true },
-  });
-
-  return firstUser?.id === userId;
+  return (await getTenantOwnerId(tenantId)) === userId;
 }
 
 /**
@@ -234,13 +315,18 @@ export async function requirePermission(
   feature: string,
   action: 'read' | 'write' | 'delete' = 'read'
 ) {
-  const { user, tenant, staff } = await requireAuthWithStaff();
+  const { user, tenant, staff, isOwner: knownOwner } = await requireAuthWithStaffAccess();
 
   // Import dynamically to avoid circular dependency
   const { canAccess } = await import('./staff-permissions');
 
-  // If no staff record, user is tenant owner (has admin access)
+  // No staff record: only the real tenant owner gets admin access. A user
+  // removed from the clinic has no staff record either.
   if (!staff) {
+    const isOwner = knownOwner ?? (await isTenantOwner(user.id, tenant.id));
+    if (!isOwner) {
+      throw new Error(`Access denied. You don't have permission to ${action} ${feature}.`);
+    }
     return { user, tenant, staff: null, position: 'MANAGER' as StaffPositionType };
   }
 
@@ -251,7 +337,7 @@ export async function requirePermission(
 
   // Staff doesn't have permission by role - check if they're the tenant owner
   // Tenant owners always get MANAGER-level access regardless of their staff position
-  const isOwner = await isTenantOwner(user.id, tenant.id);
+  const isOwner = knownOwner ?? (await isTenantOwner(user.id, tenant.id));
   if (isOwner) {
     return { user, tenant, staff, position: 'MANAGER' as StaffPositionType };
   }

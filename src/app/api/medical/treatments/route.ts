@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import { requireAuth } from '../../../../lib/auth';
 import { createTreatment } from '../../../../lib/medical';
 import { treatmentSchema } from '../../../../lib/medical-validation';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -41,6 +42,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(treatment, { status: 201 });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error creating treatment:', error);
 
     // Handle Zod validation errors

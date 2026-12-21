@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { requireAuth } from '../auth';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '../staff-access';
 import { SecureApiHandler, RequestBody, QueryParams } from './types';
 import { UserWithTenant, TenantWithPlan } from '@/types';
 import { 
@@ -50,7 +51,16 @@ export function createSecureApiHandler<T = RequestBody>(
           user = authResult.user;
           userId = user?.id;
           tenantId = tenant?.id;
-        } catch {
+        } catch (authError) {
+          if (isStaffAccessDeniedError(authError)) {
+            await logSecurityEvent(req, 'permission_denied', undefined, {
+              reason: 'Staff access disabled',
+              endpoint: req.nextUrl.pathname,
+            });
+
+            return staffAccessDeniedResponse();
+          }
+
           await logSecurityEvent(req, 'permission_denied', undefined, {
             reason: 'Authentication required',
             endpoint: req.nextUrl.pathname,

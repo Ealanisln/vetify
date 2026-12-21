@@ -6,6 +6,7 @@ import {
   userRoleSchema,
   AVAILABLE_PERMISSIONS 
 } from '../../../../lib/enhanced-settings';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET() {
   try {
@@ -15,6 +16,7 @@ export async function GET() {
 
     return NextResponse.json({ roles, permissions });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching user roles:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },
@@ -33,6 +35,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ role }, { status: 201 });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error creating user role:', error);
     
     if (error instanceof Error) {

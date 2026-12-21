@@ -10,6 +10,7 @@ import { spanishValidationError } from '@/lib/validations/spanish-errors';
 import { validatePlanAction, PlanLimitError } from '../../../lib/plan-limits';
 import { validateDateOfBirth } from '../../../lib/utils/date-validation';
 import { parsePaginationParams, parseSortParams, createPaginatedResponse } from '../../../lib/pagination';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -85,6 +86,7 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     if (error instanceof ZodError) {
       return NextResponse.json(spanishValidationError(error, PET_FIELD_LABELS), { status: 400 });
     }
@@ -156,6 +158,7 @@ export async function GET(request: NextRequest) {
     // Backwards compatible response (shouldn't happen with pagination)
     return NextResponse.json(result);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching pets:', error);
 
     if (error instanceof SubscriptionRequiredError) {

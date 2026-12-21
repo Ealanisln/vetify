@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '../../../lib/auth';
 import { prisma } from '../../../lib/prisma';
 import { checkCashRegisterLimit } from '../../../lib/plan-limits';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET(request: Request) {
   try {
@@ -60,6 +61,7 @@ export async function GET(request: Request) {
       drawer: serializedDrawers.find(d => d.status === 'OPEN') || null
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error en GET /api/caja:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },

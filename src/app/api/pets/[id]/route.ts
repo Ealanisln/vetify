@@ -7,6 +7,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import { validateDateOfBirth } from '@/lib/utils/date-validation';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const updatePetSchema = z.object({
   name: z.string().min(1).optional(),
@@ -49,6 +50,7 @@ export async function GET(
 
     return NextResponse.json(pet);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching pet:', error);
 
     if (error instanceof SubscriptionRequiredError) {
@@ -112,6 +114,7 @@ export async function PUT(
       message: 'Mascota actualizada exitosamente',
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error updating pet:', error);
 
     if (error instanceof SubscriptionRequiredError) {
@@ -170,6 +173,7 @@ export async function DELETE(
       message: 'Mascota eliminada exitosamente',
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error deleting pet:', error);
 
     if (error instanceof SubscriptionRequiredError) {

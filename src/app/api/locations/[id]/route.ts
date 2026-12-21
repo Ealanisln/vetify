@@ -6,6 +6,7 @@ import {
   deleteLocation,
   type UpdateLocationInput,
 } from '@/lib/locations';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
@@ -39,6 +40,7 @@ export async function GET(
       data: location,
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching location:', error);
 
     if (error instanceof Error && error.message === 'Unauthorized') {
@@ -89,6 +91,7 @@ export async function PUT(
       message: 'Ubicación actualizada exitosamente',
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error updating location:', error);
 
     if (error instanceof Error) {
@@ -153,6 +156,7 @@ export async function DELETE(
       message: 'Ubicación eliminada exitosamente',
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error deleting location:', error);
 
     if (error instanceof Error) {

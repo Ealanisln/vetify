@@ -424,7 +424,9 @@ describe('Staff invitation routes', () => {
         staffId: STAFF_ID,
         tenantName: 'Clínica Norte',
       });
-      expect(mockGetUser).toHaveBeenCalledWith({ autoAcceptInvitations: false });
+      expect(mockGetUser).toHaveBeenCalledWith(
+        expect.objectContaining({ autoAcceptInvitations: false })
+      );
       expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
       expect(prismaMock.user.update).toHaveBeenCalledWith({
         where: { id: 'user-ana' },

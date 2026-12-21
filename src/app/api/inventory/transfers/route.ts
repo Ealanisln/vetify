@@ -7,6 +7,7 @@ import {
 } from '@/lib/locations';
 import { createSecureResponse, createSecureErrorResponse } from '@/lib/security/input-sanitization';
 import { checkFeatureAccess } from '@/lib/plan-limits';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,7 @@ export async function GET(request: NextRequest) {
       transfers,
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[INVENTORY_TRANSFERS] Failed to fetch transfers:', error);
     return createSecureErrorResponse(
       'Error al cargar las transferencias',
@@ -104,6 +106,7 @@ export async function POST(request: NextRequest) {
       201
     );
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[INVENTORY_TRANSFERS] Failed to create transfer:', error);
 
     // Handle validation errors

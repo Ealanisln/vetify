@@ -45,6 +45,9 @@ const checkAccess = async (body: Record<string, string>) => {
 describe('POST /api/trial/check-access — payment grace period', () => {
   beforeEach(() => {
     prismaMock.trialAccessLog.create.mockResolvedValue({} as any);
+    // The signed-in user is the clinic owner (its first user): fixtures carry
+    // no staff row, and only the owner may use a clinic without one
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'user-1' } as any);
     jest.spyOn(console, 'error').mockImplementation();
   });
 

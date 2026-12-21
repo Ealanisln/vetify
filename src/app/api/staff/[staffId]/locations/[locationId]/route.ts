@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { logDataAccessEvent } from '@/lib/security/audit-logger';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const updateAssignmentSchema = z.object({
   isPrimary: z.boolean(),
@@ -111,6 +112,7 @@ export async function PUT(
 
     return NextResponse.json(updatedAssignment);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: 'Datos inválidos', details: error.errors },
@@ -216,6 +218,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error deleting staff location assignment:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },

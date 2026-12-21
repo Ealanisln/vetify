@@ -19,6 +19,7 @@ import {
   isCancelledStatus,
 } from '@/lib/appointments/status-transitions';
 import { conflictMessage, findConflictingAppointment } from '@/lib/appointments/conflicts';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const CONCURRENT_CHANGE_ERROR =
   'La cita cambió mientras la editabas. Recarga la página e intenta de nuevo.';
@@ -102,6 +103,7 @@ export async function GET(
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     // Log error for production monitoring
     console.error('[APPOINTMENT] Error fetching appointment:', error);
     return NextResponse.json(

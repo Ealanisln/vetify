@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { getLandingPageAnalytics } from '@/lib/analytics/landing-queries';
 import { subDays, startOfDay, endOfDay, parseISO } from 'date-fns';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,6 +76,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[Analytics] Error fetching landing page analytics:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

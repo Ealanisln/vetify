@@ -4,6 +4,7 @@ import { prisma } from '../../../../lib/prisma';
 import { z } from 'zod';
 import { buildServiceApiSchema } from '../../../../lib/validations/service';
 import { getTenantCurrencyCode } from '../../../../lib/tenant-currency';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function PUT(
   request: NextRequest,
@@ -104,6 +105,7 @@ export async function PUT(
 
     return NextResponse.json(updatedService);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error updating service:', error);
     
     if (error instanceof z.ZodError) {
@@ -178,6 +180,7 @@ export async function DELETE(
       message: 'Servicio eliminado correctamente'
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error deleting service:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },

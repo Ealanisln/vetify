@@ -6,10 +6,11 @@ import {
   getInventoryStats,
   getLowStockItems
 } from '../../../lib/inventory';
-import { prisma } from '../../../lib/prisma';
 import { InventoryFormData } from '@/types';
 import { parsePagination } from '../../../lib/security/validation-schemas';
 import { requirePermission } from '@/lib/auth';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET(request: Request) {
   try {
@@ -20,10 +21,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const userWithTenant = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: { tenant: true }
-    });
+    const userWithTenant = await findUserById(user.id);
+
+    if (userWithTenant?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
     
     if (!userWithTenant?.tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });

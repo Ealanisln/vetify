@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { prisma } from '../../../../lib/prisma';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET() {
   try {
@@ -12,10 +14,11 @@ export async function GET() {
     }
 
     // Obtener el tenant del usuario
-    const userWithTenant = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { tenantId: true }
-    });
+    const userWithTenant = await findUserById(user.id);
+
+    if (userWithTenant?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!userWithTenant?.tenantId) {
       return NextResponse.json({ error: 'Usuario sin tenant' }, { status: 400 });

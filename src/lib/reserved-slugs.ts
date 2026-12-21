@@ -6,6 +6,7 @@
  */
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   // Top-level routes in src/app
+  'acceso-desactivado',
   'acerca',
   'actions',
   'actualizaciones',

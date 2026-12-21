@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { createSecureResponse, createSecureErrorResponse } from '@/lib/security/input-sanitization';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
@@ -70,6 +71,7 @@ export async function GET(
       transfer,
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[INVENTORY_TRANSFERS] Failed to fetch transfer:', error);
     return createSecureErrorResponse(
       'Error al cargar la transferencia',

@@ -24,6 +24,22 @@ jest.mock('@/lib/payments/stripe', () => ({
 // Import after mocks
 import { GET } from '@/app/api/user/subscription/route';
 
+// The route resolves the clinic through the user query, which carries the
+// caller's own staff row in that clinic
+const mockUserWithTenant = (tenant: any) =>
+  prismaMock.user.findUnique.mockResolvedValue(
+    (tenant
+      ? {
+          id: 'user-1',
+          tenantId: tenant.id,
+          tenant: {
+            ...tenant,
+            staff: [{ id: 'staff-1', name: 'Test', position: 'MANAGER', email: null, isActive: true, tenantId: tenant.id }],
+          },
+        }
+      : { id: 'user-1', tenantId: null, tenant: null }) as any
+  );
+
 // Test data factories
 const createTestTenant = (overrides = {}) => ({
   id: 'tenant-1',
@@ -114,7 +130,7 @@ describe('User Subscription API Integration Tests', () => {
 
       it('should proceed when user is authenticated', async () => {
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -125,7 +141,7 @@ describe('User Subscription API Integration Tests', () => {
 
     describe('No Tenant', () => {
       it('should return 404 when tenant is not found', async () => {
-        prismaMock.tenant.findFirst.mockResolvedValue(null);
+        mockUserWithTenant(null);
 
         const response = await GET();
 
@@ -138,7 +154,7 @@ describe('User Subscription API Integration Tests', () => {
     describe('Active Subscription', () => {
       it('should return tenant and subscription info', async () => {
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -153,7 +169,7 @@ describe('User Subscription API Integration Tests', () => {
 
       it('should return subscription status and plan', async () => {
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -168,7 +184,7 @@ describe('User Subscription API Integration Tests', () => {
 
       it('should return Stripe IDs', async () => {
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -183,7 +199,7 @@ describe('User Subscription API Integration Tests', () => {
 
       it('should return Stripe subscription details', async () => {
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -198,7 +214,7 @@ describe('User Subscription API Integration Tests', () => {
 
       it('should return subscription items with price details', async () => {
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -217,7 +233,7 @@ describe('User Subscription API Integration Tests', () => {
         const tenant = createTestTenant({
           subscriptionEndsAt: futureDate,
         });
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -232,7 +248,7 @@ describe('User Subscription API Integration Tests', () => {
     describe('Trial Period', () => {
       it('should return trial info for trial tenant', async () => {
         const trialTenant = createTestTrialTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(trialTenant as any);
+        mockUserWithTenant(trialTenant);
 
         const response = await GET();
         const data = await response.json();
@@ -249,7 +265,7 @@ describe('User Subscription API Integration Tests', () => {
         const trialTenant = createTestTrialTenant({
           trialEndsAt,
         });
-        prismaMock.tenant.findFirst.mockResolvedValue(trialTenant as any);
+        mockUserWithTenant(trialTenant);
 
         const response = await GET();
         const data = await response.json();
@@ -261,7 +277,7 @@ describe('User Subscription API Integration Tests', () => {
 
       it('should return trialEndsAt date', async () => {
         const trialTenant = createTestTrialTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(trialTenant as any);
+        mockUserWithTenant(trialTenant);
 
         const response = await GET();
         const data = await response.json();
@@ -272,7 +288,7 @@ describe('User Subscription API Integration Tests', () => {
 
       it('should not have Stripe subscription for trial without subscription', async () => {
         const trialTenant = createTestTrialTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(trialTenant as any);
+        mockUserWithTenant(trialTenant);
 
         const response = await GET();
         const data = await response.json();
@@ -288,7 +304,7 @@ describe('User Subscription API Integration Tests', () => {
         const tenant = createTestTenant({
           isTrialPeriod: true,
         });
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
 
         const trialStart = Math.floor(Date.now() / 1000) - 7 * 24 * 60 * 60;
         const trialEnd = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
@@ -316,7 +332,7 @@ describe('User Subscription API Integration Tests', () => {
         const tenant = createTestTenant({
           subscriptionStatus: 'CANCELED',
         });
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
 
         const canceledAt = Math.floor(Date.now() / 1000) - 24 * 60 * 60;
 
@@ -341,7 +357,7 @@ describe('User Subscription API Integration Tests', () => {
     describe('Annual Subscription', () => {
       it('should return annual interval for annual subscription', async () => {
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
 
         mockStripeSubscriptionsRetrieve.mockResolvedValue(
           createMockStripeSubscription({
@@ -374,7 +390,7 @@ describe('User Subscription API Integration Tests', () => {
       it('should handle Stripe API error gracefully', async () => {
         const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
 
         mockStripeSubscriptionsRetrieve.mockRejectedValue(
           new Error('Stripe API error')
@@ -394,7 +410,7 @@ describe('User Subscription API Integration Tests', () => {
       it('should return tenant info even if Stripe fails', async () => {
         const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
 
         mockStripeSubscriptionsRetrieve.mockRejectedValue(
           new Error('Network error')
@@ -416,7 +432,7 @@ describe('User Subscription API Integration Tests', () => {
         const tenant = createTestTenant({
           subscriptionEndsAt: null,
         });
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -432,7 +448,7 @@ describe('User Subscription API Integration Tests', () => {
           isTrialPeriod: true,
           trialEndsAt: null,
         });
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -450,7 +466,7 @@ describe('User Subscription API Integration Tests', () => {
           subscriptionEndsAt: pastDate,
           subscriptionStatus: 'PAST_DUE',
         });
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(
           createMockStripeSubscription({
             status: 'past_due',
@@ -471,7 +487,7 @@ describe('User Subscription API Integration Tests', () => {
           stripeSubscriptionId: null,
           stripeProductId: null,
         });
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
 
         const response = await GET();
         const data = await response.json();
@@ -487,7 +503,7 @@ describe('User Subscription API Integration Tests', () => {
     describe('Response Structure', () => {
       it('should return complete response structure', async () => {
         const tenant = createTestTenant();
-        prismaMock.tenant.findFirst.mockResolvedValue(tenant as any);
+        mockUserWithTenant(tenant);
         mockStripeSubscriptionsRetrieve.mockResolvedValue(createMockStripeSubscription());
 
         const response = await GET();
@@ -523,7 +539,7 @@ describe('User Subscription API Integration Tests', () => {
     describe('Error Handling', () => {
       it('should handle database errors gracefully', async () => {
         const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
-        prismaMock.tenant.findFirst.mockRejectedValue(new Error('Database error'));
+        prismaMock.user.findUnique.mockRejectedValue(new Error('Database error'));
 
         const response = await GET();
         const data = await response.json();

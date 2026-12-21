@@ -4,6 +4,7 @@ import { prisma } from '../../../lib/prisma';
 import { z } from 'zod';
 import { buildServiceApiSchema } from '../../../lib/validations/service';
 import { getTenantCurrencyCode } from '../../../lib/tenant-currency';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET(request: NextRequest) {
   try {
@@ -47,6 +48,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(services);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching services:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },
@@ -126,6 +128,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(service, { status: 201 });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error creating service:', error);
     
     if (error instanceof z.ZodError) {

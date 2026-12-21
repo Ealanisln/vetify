@@ -1,6 +1,7 @@
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
-import { prisma } from '../../../../lib/prisma';
 import { NextResponse } from "next/server";
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET() {
   const { getUser } = getKindeServerSession();
@@ -12,35 +13,11 @@ export async function GET() {
 
   try {
     // Find user with tenant information through Staff relationship
-    const user = await prisma.user.findUnique({
-      where: {
-        id: kindeUser.id,
-      },
-      include: {
-        tenant: {
-          select: {
-            id: true,
-            name: true,
-            stripeCustomerId: true,
-            stripeSubscriptionId: true,
-            stripeProductId: true,
-            planName: true,
-            subscriptionStatus: true,
-            subscriptionEndsAt: true,
-            isTrialPeriod: true,
-            billingCurrency: true,
-            status: true,
-            createdAt: true,
-            updatedAt: true,
-            tenantSubscription: {
-              include: {
-                plan: true
-              }
-            }
-          }
-        }
-      }
-    });
+    const user = await findUserById(kindeUser.id);
+
+    if (user?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!user || !user.tenant) {
       return NextResponse.json({
