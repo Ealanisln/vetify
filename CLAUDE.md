@@ -326,7 +326,7 @@ Follow [Semantic Versioning](https://semver.org/):
 - **E2E Tests**: User flows with Playwright (Phase 4: admin smoke, medical records, teardown)
 - **Security Tests**: Input validation, rate limiting, auth flows
 - **Weekly Smoke Tests**: Automated P0/P1 business flow tests (Sundays 6AM UTC via GitHub Actions)
-- Tests use environment configuration via `scripts/env-config.mjs`
+- Unit tests do not read `.env.local` (Jest runs with `NODE_ENV=test`); only `pnpm test:integration` rewrites it via `scripts/env-config.mjs`
 
 ## Testing & Auto-Fix Protocol
 
