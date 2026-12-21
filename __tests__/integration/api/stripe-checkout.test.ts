@@ -25,6 +25,8 @@ const mockStripe = {
   },
   subscriptions: {
     retrieve: jest.fn(),
+    list: jest.fn(),
+    cancel: jest.fn(),
   },
 };
 
@@ -49,10 +51,13 @@ const createMockSession = (overrides = {}): Partial<Stripe.Checkout.Session> => 
   ...overrides,
 });
 
+const SUB_CREATED = 1_800_000_000;
+
 const createMockSubscription = (overrides = {}): Partial<Stripe.Subscription> => ({
   id: 'sub_test_123',
   status: 'active',
   customer: 'cus_test_123',
+  created: SUB_CREATED,
   current_period_end: Math.floor(Date.now() / 1000) + 86400 * 30,
   items: {
     data: [
@@ -89,6 +94,8 @@ describe('Stripe Checkout API Integration Tests', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     redirectUrl = null;
+    mockStripe.subscriptions.list.mockResolvedValue({ data: [] });
+    mockStripe.subscriptions.cancel.mockResolvedValue({});
     // Suppress console logs during tests
     jest.spyOn(console, 'log').mockImplementation();
     jest.spyOn(console, 'error').mockImplementation();
@@ -331,6 +338,161 @@ describe('Stripe Checkout API Integration Tests', () => {
       expect(redirectUrl).toContain('/dashboard?success=trial_started');
       expect(redirectUrl).toContain('warning=sync_pending');
     }, 5000);
+  });
+
+  describe('Superseded subscriptions (plan change through Checkout)', () => {
+    const oldSubscription = {
+      id: 'sub_old_123',
+      status: 'active',
+      customer: 'cus_test_123',
+      created: SUB_CREATED - 86400 * 30,
+    };
+    const oldTrial = {
+      id: 'sub_old_trial',
+      status: 'trialing',
+      customer: 'cus_test_123',
+      created: SUB_CREATED - 86400 * 10,
+    };
+
+    it('does not cancel a newer subscription when the success URL of an older checkout is reloaded', async () => {
+      // The clinic is stored on A, already paid B (not synced yet) and reloads A's URL
+      const session = createMockSession({ subscription: 'sub_a' });
+      const subscriptionA = createMockSubscription({ id: 'sub_a', created: SUB_CREATED - 3600 });
+      const subscriptionB = createMockSubscription({ id: 'sub_b', created: SUB_CREATED });
+
+      mockStripe.checkout.sessions.retrieve.mockResolvedValue(session);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscriptionA);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscriptionB, subscriptionA] });
+      prismaMock.tenant.findUnique.mockResolvedValue(
+        createMockTenant({ stripeSubscriptionId: 'sub_a' }) as any
+      );
+
+      await expect(GET(createMockRequest('cs_test_123'))).rejects.toThrow('NEXT_REDIRECT');
+
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+    });
+
+    it('cancels the older subscription when the newer checkout returns', async () => {
+      // Counterpart of the test above: B's own return is what removes A
+      const session = createMockSession({ subscription: 'sub_b' });
+      const subscriptionA = createMockSubscription({ id: 'sub_a', created: SUB_CREATED - 3600 });
+      const subscriptionB = createMockSubscription({ id: 'sub_b', created: SUB_CREATED });
+
+      mockStripe.checkout.sessions.retrieve.mockResolvedValue(session);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscriptionB);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscriptionB, subscriptionA] });
+      prismaMock.tenant.findUnique
+        .mockResolvedValueOnce(createMockTenant({ stripeSubscriptionId: 'sub_a' }) as any)
+        .mockResolvedValue(createMockTenant({ stripeSubscriptionId: 'sub_b' }) as any);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      await expect(GET(createMockRequest('cs_test_123'))).rejects.toThrow('NEXT_REDIRECT');
+
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_a', undefined, {
+        idempotencyKey: 'cancel-superseded:sub_b:sub_a',
+      });
+    });
+
+    it('cancels the old subscriptions after syncing the new one, without waiting for the webhook', async () => {
+      const session = createMockSession({ payment_status: 'paid' });
+      const subscription = createMockSubscription();
+      const tenantOnOldPlan = createMockTenant({ stripeSubscriptionId: 'sub_old_123' });
+      const tenantSynced = createMockTenant({ stripeSubscriptionId: 'sub_test_123' });
+      const order: string[] = [];
+
+      mockStripe.checkout.sessions.retrieve.mockResolvedValue(session);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({
+        data: [subscription, oldSubscription, oldTrial],
+      });
+      mockStripe.subscriptions.cancel.mockImplementation(async (id: string) => {
+        order.push(`cancel:${id}`);
+        return {};
+      });
+      prismaMock.tenant.findUnique
+        .mockResolvedValueOnce(tenantOnOldPlan as any)
+        .mockResolvedValue(tenantSynced as any);
+      mockHandleSubscriptionChange.mockImplementation(async () => {
+        order.push('sync');
+        return true;
+      });
+
+      await expect(GET(createMockRequest('cs_test_123'))).rejects.toThrow('NEXT_REDIRECT');
+
+      expect(order).toEqual(['sync', 'cancel:sub_old_123', 'cancel:sub_old_trial']);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_old_123', undefined, {
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_old_123',
+      });
+      expect(redirectUrl).toContain('/dashboard?success=subscription_created');
+    });
+
+    it('also cleans up when the webhook synced first but left an old subscription alive', async () => {
+      const session = createMockSession({ payment_status: 'paid' });
+      const subscription = createMockSubscription();
+
+      mockStripe.checkout.sessions.retrieve.mockResolvedValue(session);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      prismaMock.tenant.findUnique.mockResolvedValue(createMockTenant() as any);
+
+      await expect(GET(createMockRequest('cs_test_123'))).rejects.toThrow('NEXT_REDIRECT');
+
+      expect(mockHandleSubscriptionChange).not.toHaveBeenCalled();
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_old_123', undefined, {
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_old_123',
+      });
+    });
+
+    it('keeps the old subscription when the new one could not be synced', async () => {
+      const session = createMockSession({ payment_status: 'paid' });
+      const subscription = createMockSubscription();
+
+      mockStripe.checkout.sessions.retrieve.mockResolvedValue(session);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      prismaMock.tenant.findUnique.mockResolvedValue(
+        createMockTenant({ stripeSubscriptionId: 'sub_old_123' }) as any
+      );
+      mockHandleSubscriptionChange.mockResolvedValue(false);
+
+      await expect(GET(createMockRequest('cs_test_123'))).rejects.toThrow('NEXT_REDIRECT');
+
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+      expect(redirectUrl).toContain('warning=sync_pending');
+    });
+
+    it('keeps the old subscription when the checkout was not paid', async () => {
+      const session = createMockSession({ payment_status: 'unpaid' });
+
+      mockStripe.checkout.sessions.retrieve.mockResolvedValue(session);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [oldSubscription] });
+
+      await expect(GET(createMockRequest('cs_test_123'))).rejects.toThrow('NEXT_REDIRECT');
+
+      expect(redirectUrl).toBe('/precios?error=payment_failed');
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+    });
+
+    it('still lets the clinic in when cancelling the old subscription fails', async () => {
+      const session = createMockSession({ payment_status: 'paid' });
+      const subscription = createMockSubscription();
+
+      mockStripe.checkout.sessions.retrieve.mockResolvedValue(session);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      mockStripe.subscriptions.cancel.mockRejectedValue(new Error('Stripe is down'));
+      prismaMock.tenant.findUnique
+        .mockResolvedValueOnce(createMockTenant({ stripeSubscriptionId: 'sub_old_123' }) as any)
+        .mockResolvedValue(createMockTenant() as any);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      await expect(GET(createMockRequest('cs_test_123'))).rejects.toThrow('NEXT_REDIRECT');
+
+      expect(redirectUrl).toContain('/dashboard?success=subscription_created');
+      expect(redirectUrl).toContain('info=manual_sync');
+    });
   });
 
   describe('Payment Status Handling', () => {

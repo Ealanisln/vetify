@@ -4,6 +4,7 @@ import { runAfterResponse } from '@/lib/after-response';
 import * as Sentry from '@sentry/nextjs';
 import { stripe, handleSubscriptionChange } from '../../../../lib/payments/stripe';
 import { isPermanentError } from '../../../../lib/payments/webhook-errors';
+import { cancelSupersededSubscriptions } from '../../../../lib/payments/superseded-subscriptions';
 import { notifyNewSubscriptionPayment, notifyPaymentFailed } from '../../../../lib/email/admin-notifications';
 import { prisma } from '../../../../lib/prisma';
 import { incrementPromotionRedemptions } from '../../../../lib/promotions/queries';
@@ -146,24 +147,7 @@ export async function POST(request: NextRequest) {
             session.subscription as string
           );
 
-          // ✅ Cancel any other active subscriptions for this customer
           const customerId = subscription.customer as string;
-          const otherSubscriptions = await stripe.subscriptions.list({
-            customer: customerId,
-            status: 'active',
-            limit: 100
-          });
-
-          for (const otherSub of otherSubscriptions.data) {
-            if (otherSub.id !== subscription.id) {
-              elog.info('Canceling duplicate subscription', { subscriptionId: otherSub.id });
-              // Idempotency key keyed on the event + target sub so a Stripe
-              // redelivery (or our own retry) doesn't issue the cancel twice.
-              await stripe.subscriptions.cancel(otherSub.id, undefined, {
-                idempotencyKey: `cancel-dup:${event.id}:${otherSub.id}`,
-              });
-            }
-          }
 
           const syncSuccess = await handleSubscriptionChange(subscription);
           if (!syncSuccess) {
@@ -190,6 +174,16 @@ export async function POST(request: NextRequest) {
             );
           }
           elog.info('Subscription processed successfully', { subscriptionId: subscription.id });
+
+          // The new subscription is paid (or in its Stripe trial) and synced:
+          // only now cancel the ones it replaces, trialing ones included.
+          // Checkout creation no longer cancels anything, so an abandoned
+          // session leaves the clinic's plan intact. A failure here throws,
+          // Stripe redelivers and the idempotency keys make the retry safe.
+          const cancelledIds = await cancelSupersededSubscriptions(stripe, subscription);
+          if (cancelledIds.length > 0) {
+            elog.info('Canceled superseded subscriptions', { subscriptionIds: cancelledIds });
+          }
 
           // Track promotion redemption if this checkout used a FREE_TRIAL promotion
           try {
