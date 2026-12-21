@@ -376,32 +376,43 @@ describe('Location Reports API Logic', () => {
     });
   });
 
+  // These three used to assert "1,000 iterations under 10 ms", which fails on
+  // a busy machine without any bug. They run on local copies of the route's
+  // expressions (a Next.js route file cannot export helpers), so what they can
+  // honestly check is that repeating the operation gives the same result.
   describe('Performance Benchmarks', () => {
-    it('should validate report type quickly', () => {
-      const start = performance.now();
-      for (let i = 0; i < 1000; i++) {
-        VALID_TYPES.includes('revenue' as ReportType);
+    const ITERATIONS = 1000;
+
+    it('should validate report type with the same result on every call', () => {
+      const accepted = new Set<boolean>();
+      const rejected = new Set<boolean>();
+      for (let i = 0; i < ITERATIONS; i++) {
+        accepted.add(VALID_TYPES.includes('revenue' as ReportType));
+        rejected.add(VALID_TYPES.includes('weekly' as ReportType));
       }
-      const end = performance.now();
-      expect(end - start).toBeLessThan(10);
+      expect([...accepted]).toEqual([true]);
+      expect([...rejected]).toEqual([false]);
     });
 
-    it('should parse location IDs quickly', () => {
-      const start = performance.now();
-      for (let i = 0; i < 1000; i++) {
-        'loc-1,loc-2,loc-3,loc-4,loc-5'.split(',').filter(Boolean);
+    it('should parse location IDs with the same result on every call', () => {
+      const parsed = new Set<string>();
+      for (let i = 0; i < ITERATIONS; i++) {
+        parsed.add(JSON.stringify('loc-1,loc-2,,loc-3,loc-4,loc-5,'.split(',').filter(Boolean)));
       }
-      const end = performance.now();
-      expect(end - start).toBeLessThan(10);
+      expect([...parsed]).toEqual([JSON.stringify(['loc-1', 'loc-2', 'loc-3', 'loc-4', 'loc-5'])]);
     });
 
-    it('should build cache key quickly', () => {
-      const start = performance.now();
-      for (let i = 0; i < 1000; i++) {
-        ['loc-b', 'loc-a', 'loc-c'].sort().join('-');
+    it('should build the same cache key on every call and for every input order', () => {
+      const orders = [
+        ['loc-b', 'loc-a', 'loc-c'],
+        ['loc-c', 'loc-b', 'loc-a'],
+        ['loc-a', 'loc-c', 'loc-b'],
+      ];
+      const keys = new Set<string>();
+      for (let i = 0; i < ITERATIONS; i++) {
+        keys.add([...orders[i % orders.length]].sort().join('-'));
       }
-      const end = performance.now();
-      expect(end - start).toBeLessThan(10);
+      expect([...keys]).toEqual(['loc-a-loc-b-loc-c']);
     });
   });
 });

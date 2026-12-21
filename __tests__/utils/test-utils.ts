@@ -35,6 +35,14 @@ jest.mock('@sentry/nextjs', () => ({
   setUser: jest.fn(),
   setTag: jest.fn(),
   setContext: jest.fn(),
+  withScope: jest.fn((callback: (scope: Record<string, jest.Mock>) => void) =>
+    callback({
+      setTag: jest.fn(),
+      setLevel: jest.fn(),
+      setContext: jest.fn(),
+      setExtra: jest.fn(),
+    })
+  ),
 }));
 
 // Mock Stripe
