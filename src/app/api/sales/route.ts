@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { createSale, getRecentSales, getSalesStats } from '../../../lib/sales';
-import { prisma } from '../../../lib/prisma';
 import { SaleFormData } from '@/types';
 import { parsePagination } from '../../../lib/security/validation-schemas';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET(request: Request) {
   try {
@@ -14,18 +15,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const userWithTenant = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: { plan: true }
-            }
-          }
-        }
-      }
-    });
+    const userWithTenant = await findUserById(user.id);
+
+    if (userWithTenant?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
     
     if (!userWithTenant?.tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });
@@ -64,18 +58,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const userWithTenant = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: { plan: true }
-            }
-          }
-        }
-      }
-    });
+    const userWithTenant = await findUserById(user.id);
+
+    if (userWithTenant?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
     
     if (!userWithTenant?.tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });

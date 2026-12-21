@@ -7,6 +7,7 @@ import {
 } from '@/lib/locations';
 import { checkLocationLimit } from '@/lib/plan-limits';
 import { parsePaginationParams, createPaginatedResponse } from '@/lib/pagination';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // Force dynamic rendering to prevent static generation issues with Kinde Auth
 export const dynamic = 'force-dynamic';
@@ -67,6 +68,7 @@ export async function GET(request: Request) {
       data: result,
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching locations:', error);
 
     if (error instanceof Error && error.message === 'Unauthorized') {
@@ -136,6 +138,7 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error creating location:', error);
 
     if (error instanceof Error) {

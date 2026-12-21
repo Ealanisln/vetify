@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/auth';
 import { completeInventoryTransfer } from '@/lib/locations';
 import { createSecureResponse, createSecureErrorResponse } from '@/lib/security/input-sanitization';
 import { triggerWebhookEvent } from '@/lib/webhooks';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
@@ -42,6 +43,7 @@ export async function PATCH(
       message: 'Transferencia completada exitosamente',
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[INVENTORY_TRANSFERS] Failed to complete transfer:', error);
 
     // Handle specific error messages

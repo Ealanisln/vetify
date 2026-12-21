@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '../../../../lib/auth';
 import { prisma } from '../../../../lib/prisma';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const closeDrawerSchema = z.object({
   tenantId: z.string(),
@@ -102,6 +103,7 @@ export async function POST(request: Request) {
       closedShiftsCount: closedShifts.count
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error en POST /api/caja/close:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },

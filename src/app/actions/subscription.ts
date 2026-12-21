@@ -1,9 +1,9 @@
 'use server';
 
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
-import { prisma } from '@/lib/prisma';
 import { calculateTrialStatus } from '@/lib/trial/utils';
 import { hasPaidSubscriptionAccess } from '@/lib/subscription/access';
+import { findUserById } from '@/lib/db/queries/users';
 
 export interface SubscriptionStatus {
   isActive: boolean;
@@ -33,20 +33,11 @@ export async function getSubscriptionStatus(): Promise<SubscriptionStatus | null
     }
 
     // Get user's tenant with subscription info
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: {
-                plan: true
-              }
-            }
-          }
-        }
-      }
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return null;
+    }
 
     if (!dbUser?.tenant) {
       return null;
@@ -99,20 +90,11 @@ export async function checkFeatureAccess(feature: string): Promise<boolean> {
     }
 
     // Get user's tenant
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: {
-                plan: true
-              }
-            }
-          }
-        }
-      }
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return false;
+    }
 
     if (!dbUser?.tenant) {
       return false;

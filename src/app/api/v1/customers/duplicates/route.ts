@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET(request: NextRequest) {
   try {
@@ -106,6 +107,7 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching duplicate customers:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

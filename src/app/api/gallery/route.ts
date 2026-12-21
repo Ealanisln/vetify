@@ -4,6 +4,7 @@ import { deleteImage } from '@/lib/cloudinary';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import type { GalleryCategory, PublicImages } from '@/lib/tenant';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const reorderSchema = z.object({
   images: z.array(
@@ -77,6 +78,7 @@ export async function DELETE(request: NextRequest) {
       gallery: updatedGallery,
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error deleting gallery image:', error);
     return NextResponse.json(
       { error: 'Error al eliminar la imagen' },
@@ -135,6 +137,7 @@ export async function PATCH(request: NextRequest) {
       gallery: updatedGallery,
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error reordering gallery:', error);
     return NextResponse.json(
       { error: 'Error al reordenar la galería' },
@@ -198,6 +201,7 @@ export async function PUT(request: NextRequest) {
       image: updatedGallery[imageIndex],
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error updating gallery image:', error);
     return NextResponse.json(
       { error: 'Error al actualizar la imagen' },
@@ -223,6 +227,7 @@ export async function GET() {
       gallery: gallery.sort((a, b) => a.order - b.order),
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching gallery:', error);
     return NextResponse.json(
       { error: 'Error al obtener la galería' },

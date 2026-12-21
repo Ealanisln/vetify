@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { z, ZodError } from 'zod';
 import { getStaffMembers, createStaffMember } from '../../../../lib/medical';
-import { getTenantByUserId } from '../../../../lib/tenant';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // Validation schema for inline staff creation (simplified for modal use)
 const createStaffSchema = z.object({
@@ -38,7 +39,11 @@ export async function GET(request: NextRequest) {
     }
 
     // Verify user belongs to the tenant
-    const userTenant = await getTenantByUserId(user.id);
+    const dbUser = await findUserById(user.id);
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
+    const userTenant = dbUser?.tenant;
     if (!userTenant || userTenant.id !== tenantId) {
       return NextResponse.json(
         { error: 'No tienes permiso para acceder a este tenant' },
@@ -76,7 +81,11 @@ export async function POST(request: NextRequest) {
     const validatedData = createStaffSchema.parse(body);
 
     // Verify user belongs to the tenant (authorization check)
-    const userTenant = await getTenantByUserId(user.id);
+    const dbUser = await findUserById(user.id);
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
+    const userTenant = dbUser?.tenant;
     if (!userTenant || userTenant.id !== validatedData.tenantId) {
       return NextResponse.json(
         { error: 'No tienes permiso para crear personal en este tenant' },

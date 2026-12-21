@@ -28,9 +28,9 @@ export type UserWithTenant = NonNullable<Awaited<ReturnType<typeof prisma.user.f
 };
 
 export type TenantWithPlan = NonNullable<Awaited<ReturnType<typeof prisma.tenant.findUnique>>> & {
-  tenantSubscription: {
+  tenantSubscription: (NonNullable<Awaited<ReturnType<typeof prisma.tenantSubscription.findUnique>>> & {
     plan: NonNullable<Awaited<ReturnType<typeof prisma.plan.findUnique>>>;
-  } | null;
+  }) | null;
 };
 
 export type PetWithOwner = NonNullable<Awaited<ReturnType<typeof prisma.pet.findUnique>>> & {

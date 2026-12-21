@@ -14,6 +14,8 @@ import {
   PLAN_HIERARCHY,
   isValidUpgrade,
 } from '@/lib/payments/upgrade-validation';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 /**
  * POST /api/subscription/upgrade
@@ -57,20 +59,11 @@ export async function POST(request: NextRequest) {
     const { targetPlan, billingInterval, fromTrial } = validation.data;
 
     // 3. Get user's tenant with subscription info
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: {
-                plan: true
-              }
-            }
-          }
-        }
-      }
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!dbUser?.tenant) {
       return NextResponse.json(
@@ -271,20 +264,11 @@ export async function GET() {
       );
     }
 
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: {
-                plan: true
-              }
-            }
-          }
-        }
-      }
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!dbUser?.tenant) {
       return NextResponse.json(

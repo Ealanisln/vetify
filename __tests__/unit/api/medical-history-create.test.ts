@@ -21,13 +21,25 @@ function request(body: unknown) {
 
 const tenant = { id: 'tenant-1', countryCode: 'MX', tenantSettings: null };
 
+// The user query now carries the caller's own Staff row in the clinic
+const staffOfUser = (isActive = true) => ({
+  id: 'staff-uuid-1',
+  name: 'Ana',
+  position: 'VETERINARIAN',
+  email: null,
+  isActive,
+  tenantId: 'tenant-1',
+});
+const userWithStaff = (staff: unknown[]) =>
+  ({ id: 'kinde_user_1', tenantId: 'tenant-1', tenant: { ...tenant, staff } }) as any;
+
 describe('POST /api/medical-history', () => {
   let errorSpy: jest.SpyInstance;
 
   beforeEach(() => {
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     getUser.mockResolvedValue({ id: 'kinde_user_1' });
-    prismaMock.user.findUnique.mockResolvedValue({ id: 'kinde_user_1', tenant } as any);
+    prismaMock.user.findUnique.mockResolvedValue(userWithStaff([staffOfUser()]));
     prismaMock.tenant.findUnique.mockResolvedValue(tenant as any);
     prismaMock.staff.findFirst.mockResolvedValue({ id: 'staff-uuid-1' } as any);
     prismaMock.$transaction.mockImplementation((async (fn: any) => fn(prismaMock)) as any);
@@ -58,7 +70,31 @@ describe('POST /api/medical-history', () => {
     expect(data.staffId).toBe('staff-uuid-1');
   });
 
-  it('stores no staff when the user has no staff record (instead of a broken FK)', async () => {
+  it('answers 403 to a deactivated staff member and stores nothing', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(userWithStaff([staffOfUser(false)]));
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'kinde_owner' } as any);
+
+    const res = await POST(request({ ...base, prescriptions: [] }));
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('STAFF_ACCESS_DENIED');
+    expect(prismaMock.medicalHistory.create).not.toHaveBeenCalled();
+  });
+
+  it('answers 403 to a removed user who is still linked to the clinic', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(userWithStaff([]));
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'kinde_owner' } as any);
+
+    const res = await POST(request({ ...base, prescriptions: [] }));
+
+    expect(res.status).toBe(403);
+    expect(prismaMock.medicalHistory.create).not.toHaveBeenCalled();
+  });
+
+  it('stores no staff when the owner has no staff record (instead of a broken FK)', async () => {
+    // Only the clinic owner can be linked to it without a staff row
+    prismaMock.user.findUnique.mockResolvedValue(userWithStaff([]));
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'kinde_user_1' } as any);
     prismaMock.staff.findFirst.mockResolvedValue(null);
 
     const res = await POST(request({ ...base, prescriptions: [] }));

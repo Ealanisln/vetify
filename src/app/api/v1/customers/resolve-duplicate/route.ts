@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const resolveDuplicateSchema = z.object({
   customerId: z.string().uuid(),
@@ -90,6 +91,7 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error resolving duplicate:', error);
 
     if (error instanceof z.ZodError) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '../../../../lib/auth';
 import { prisma } from '../../../../lib/prisma';
 import { parsePagination } from '../../../../lib/security/validation-schemas';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 interface TransactionData {
   id: string;
@@ -174,6 +175,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json(transactions);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error en GET /api/caja/transactions:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },

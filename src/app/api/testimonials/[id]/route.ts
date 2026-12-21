@@ -9,6 +9,7 @@ import {
   moderateTestimonialSchema,
 } from '@/lib/testimonials';
 import { prisma } from '@/lib/prisma';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -23,6 +24,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json(testimonial);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching testimonial:', error);
 
     if (error instanceof Error && error.message === 'Testimonio no encontrado') {
@@ -78,6 +80,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json(testimonial);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error updating testimonial:', error);
 
     if (error instanceof Error) {
@@ -103,6 +106,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ success: true, message: 'Testimonio eliminado' });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error deleting testimonial:', error);
 
     if (error instanceof Error && error.message === 'Testimonio no encontrado') {

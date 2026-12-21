@@ -11,6 +11,7 @@ import { appointmentSchema } from '@/lib/validations/appointments-api';
 import { getClinicTimeZone } from '@/lib/clinic-timezone';
 import { formatTime } from '@/lib/utils/date-format';
 import { conflictMessage, findConflictingAppointment } from '@/lib/appointments/conflicts';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // The month view asks for ~3 months; anything longer is not a calendar query.
 const MAX_CALENDAR_RANGE_MS = 100 * 24 * 60 * 60 * 1000;
@@ -114,6 +115,7 @@ export async function GET(request: Request) {
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching appointments:', error);
     return NextResponse.json(
       { success: false, error: 'Error interno del servidor' },

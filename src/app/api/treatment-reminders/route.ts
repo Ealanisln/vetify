@@ -5,6 +5,7 @@ import {
   getTreatmentSchedulesByTenant,
   createTreatmentScheduleSchema 
 } from '../../../lib/treatment-reminders';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,6 +24,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ schedules });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching treatment schedules:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },
@@ -46,6 +48,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ schedule }, { status: 201 });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error creating treatment schedule:', error);
     
     if (error instanceof Error) {

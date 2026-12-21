@@ -7,6 +7,7 @@ import {
   createCustomerSchema 
 } from '../../../../lib/customers';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const updateCustomerSchema = createCustomerSchema.partial();
 
@@ -29,6 +30,7 @@ export async function GET(
     return NextResponse.json(customer);
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching customer:', error);
     return NextResponse.json(
       { message: 'Error interno del servidor' },
@@ -52,6 +54,7 @@ export async function PUT(
     return NextResponse.json(customer);
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error updating customer:', error);
     
     if (error instanceof z.ZodError) {
@@ -89,6 +92,7 @@ export async function DELETE(
     return NextResponse.json({ message: 'Cliente archivado exitosamente' });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error archiving customer:', error);
     return NextResponse.json(
       { message: 'Error interno del servidor' },

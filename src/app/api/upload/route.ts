@@ -10,6 +10,7 @@ import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import type { GalleryImage, GalleryCategory, PublicImages } from '@/lib/tenant';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const MAX_GALLERY_IMAGES = 10;
@@ -170,6 +171,7 @@ export async function POST(request: NextRequest) {
       message: 'Imagen subida exitosamente',
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error uploading image:', error);
     return NextResponse.json({ error: 'Error al subir la imagen' }, { status: 500 });
   }
@@ -211,6 +213,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ message: 'Imagen eliminada exitosamente' });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error deleting image:', error);
     return NextResponse.json({ error: 'Error al eliminar la imagen' }, { status: 500 });
   }

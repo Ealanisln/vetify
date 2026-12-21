@@ -11,6 +11,8 @@ import {
   TRIAL_LIMITS,
   PREMIUM_FEATURES
 } from '../../../../types/trial';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -57,20 +59,11 @@ export async function POST(request: NextRequest) {
     const { feature, action } = validation.data;
 
     // Get user's tenant with subscription info
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: {
-                plan: true
-              }
-            }
-          }
-        }
-      }
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!dbUser?.tenant) {
       return NextResponse.json(

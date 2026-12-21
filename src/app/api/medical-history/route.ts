@@ -12,6 +12,8 @@ import { prisma } from '../../../lib/prisma';
 import { getTenantTimeZone, parseClinicDateTimeInput } from '../../../lib/clinical-dates';
 import { MedicalHistoryFormData } from '@/types';
 import { parsePagination } from '../../../lib/security/validation-schemas';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET(request: Request) {
   try {
@@ -22,10 +24,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const userWithTenant = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: { tenant: true }
-    });
+    const userWithTenant = await findUserById(user.id);
+
+    if (userWithTenant?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
     
     if (!userWithTenant?.tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });
@@ -88,10 +91,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const userWithTenant = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: { tenant: true }
-    });
+    const userWithTenant = await findUserById(user.id);
+
+    if (userWithTenant?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
     
     if (!userWithTenant?.tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });

@@ -5,6 +5,7 @@ import {
   markTreatmentAsCompleted,
   updateTreatmentScheduleSchema 
 } from '../../../../lib/treatment-reminders';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function PUT(
   request: NextRequest,
@@ -25,6 +26,7 @@ export async function PUT(
 
     return NextResponse.json({ schedule });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error updating treatment schedule:', error);
     
     if (error instanceof Error) {
@@ -61,6 +63,7 @@ export async function POST(
       { status: 400 }
     );
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error processing treatment schedule action:', error);
     
     if (error instanceof Error) {

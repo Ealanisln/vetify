@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
-import { prisma } from '../../../../lib/prisma';
 import { validateDowngrade, isPlanDowngrade } from '../../../../lib/downgrade-validation';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,18 +27,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Buscar tenant del usuario
-    const user = await prisma.user.findUnique({
-      where: { id: kindeUser.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: { plan: true }
-            }
-          }
-        }
-      }
-    });
+    const user = await findUserById(kindeUser.id);
+
+    if (user?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!user?.tenant) {
       return NextResponse.json(

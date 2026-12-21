@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { prisma } from '@/lib/prisma';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET(
   request: Request,
@@ -14,12 +16,11 @@ export async function GET(
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const userWithTenant = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: true
-      }
-    });
+    const userWithTenant = await findUserById(user.id);
+
+    if (userWithTenant?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!userWithTenant?.tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });

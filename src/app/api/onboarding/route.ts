@@ -7,6 +7,7 @@ import { runAfterResponse } from '../../../lib/after-response';
 import { getActivePromotionFromDB } from '../../../lib/pricing-config';
 import { resolveReferralCode, createConversion } from '../../../lib/referrals/queries';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const onboardingSchema = z.object({
   // El plan ya no se elige en el onboarding: entra con Profesional en trial
@@ -122,6 +123,7 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Onboarding error:', error);
     
     if (error instanceof z.ZodError) {
