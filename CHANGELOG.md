@@ -137,6 +137,8 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 ### Cambiado
 - **Estado del plan unificado en todas las superficies.** Dashboard, configuración y precios derivaban el estado de campos distintos (un tenant en trial veía "Plan Básico", "Sin plan activo" y "Plan Actual" a la vez). Nuevo `lib/subscription/display.ts` con una sola semántica: nombre del plan si hay suscripción de Stripe, "Prueba gratuita"/"Prueba expirada" durante el trial, "Sin plan" en otro caso.
 - **Redirección post-pago inmediata (sync-first).** El return handler de checkout ya no espera al webhook con polling (hasta ~20 s de pantalla en blanco tras pagar): verifica la base una vez y, si el webhook no ha llegado, ejecuta el mismo sync idempotente al instante (~2-3 s). El webhook sigue siendo la fuente de verdad asíncrona.
+
+### Infraestructura
 - **`trialEndsAt` se sincroniza con Stripe al cambiar la suscripción:** fecha real durante un trial gestionado por Stripe y limpieza del campo al convertir a plan de pago.
 - **Se eliminó `UpgradeModal`** (huérfano, con props incompatibles entre sus dos consumidores); todas las superficies de upgrade dirigen a `/precios`.
 - Las sesiones de checkout ahora llevan el `planKey` real en la metadata de Stripe (antes `"unknown"` cuando el cliente enviaba solo el price ID).
@@ -154,14 +156,17 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 - **Preflight de Stripe.** `scripts/stripe-preflight.mjs` valida la configuración de Stripe (llaves, productos, precios, webhook) antes de un deploy.
 
 ### Cambiado
-- **Onboarding de un solo paso.** El registro ahora solo pide los datos de la clínica; la selección de plan se difiere al final del periodo de prueba. Motivado por un ~41% de abandono en el flujo de registro de dos pasos.
+- **Onboarding de un solo paso.** El registro ahora solo pide los datos de la clínica; la selección de plan se difiere al final del periodo de prueba.
+
+### Infraestructura
+- El onboarding de un solo paso fue motivado por un ~41% de abandono en el flujo de registro de dos pasos.
 
 ## [1.8.0] - 2026-06-02
 
 ### Seguridad
 - **RLS hardening en producción.** Se habilitó Row Level Security en todas las tablas multi-tenant y se reemplazaron las políticas permisivas `USING (true)`. El advisor de seguridad de Supabase pasó de **15 ERRORs a 0**. La función `user_tenant_id()` ya no es ejecutable por los roles `anon`, `authenticated` ni `PUBLIC` (migraciones `1` y `5`). Las tablas de solo-service-role (`SecurityAuditLog`, `AdminAuditLog`, `_prisma_migrations`) quedan en default-deny (migraciones `2` y `6`).
 
-### Cambiado
+### Infraestructura
 - **Rebaseline de migraciones de Prisma.** Las 21 migraciones históricas se consolidaron en un set canónico (`0_init` + migraciones RLS `1`–`6`), alineando el historial del repositorio con el estado real de la base de datos de producción.
 - **Reset del entorno de desarrollo.** Dev se reconstruye desde el set canónico con datos de producción anonimizados vía `scripts/anonymize-dev.mjs` (limpieza de PII + rotación de secretos, con guard anti-producción por hostname).
 
