@@ -50,18 +50,77 @@ interface StripeCheckoutSessionConfig {
   allow_promotion_codes?: boolean;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_STRIPE_TRIAL_DAYS = 30;
+
 /**
- * Determina si un tenant debe recibir trial en Stripe
- * Solo dar trial si nunca ha tenido trial local
+ * Has this clinic already had a trial, local or in Stripe?
+ *
+ * Every signup creates a local trial and a TenantSubscription row.
+ * `trialEndsAt` alone is not a reliable signal: it is cleared when the clinic
+ * pays, so a clinic that paid, cancelled and came back looked brand new.
  */
-function shouldGiveStripeTrial(tenant: Tenant): boolean {
-  // Si nunca ha tenido trial local (no tiene trialEndsAt), puede tener trial en Stripe
-  if (!tenant.trialEndsAt) {
+async function hasHadTrial(tenant: Tenant): Promise<boolean> {
+  if (tenant.trialEndsAt || tenant.stripeSubscriptionId) {
     return true;
   }
-  
-  // Si ya tuvo trial local (existe trialEndsAt), NO dar trial en Stripe
-  return false;
+
+  const subscriptionRow = await prisma.tenantSubscription.findUnique({
+    where: { tenantId: tenant.id },
+    select: { id: true },
+  });
+
+  return subscriptionRow !== null;
+}
+
+/**
+ * Whole days left of the trial the clinic is in right now (0 if none).
+ * Rounded up, minimum 1: Stripe does not accept a shorter trial_period_days.
+ */
+function remainingTrialDays(tenant: Tenant): number {
+  if (tenant.subscriptionStatus !== 'TRIALING' || !tenant.trialEndsAt) {
+    return 0;
+  }
+
+  const msLeft = tenant.trialEndsAt.getTime() - Date.now();
+  return msLeft > 0 ? Math.ceil(msLeft / DAY_MS) : 0;
+}
+
+/**
+ * Trial days for a new Checkout session, and the promotion that still applies.
+ *
+ * - A clinic that never had a trial gets the FREE_TRIAL promotion, or the
+ *   default 30 Stripe trial days.
+ * - A clinic that already had one gets neither. An active FREE_TRIAL
+ *   promotion is downgraded to "no promotion" so promo codes and referral
+ *   coupons still work.
+ * - A clinic still inside its trial that pays early under a FREE_TRIAL
+ *   promotion keeps the days it has left, not a fresh promotion on top.
+ */
+async function resolveCheckoutTrial(
+  tenant: Tenant,
+  promoResult: CheckoutPromotionResult
+): Promise<{ promoResult: CheckoutPromotionResult; trialDays?: number; hadTrial: boolean }> {
+  const hadTrial = await hasHadTrial(tenant);
+
+  if (promoResult.type === 'FREE_TRIAL') {
+    if (!hadTrial) {
+      return { promoResult, trialDays: promoResult.trialDays, hadTrial };
+    }
+
+    const daysLeft = remainingTrialDays(tenant);
+    if (daysLeft > 0) {
+      return { promoResult, trialDays: daysLeft, hadTrial };
+    }
+
+    return { promoResult: { type: 'NONE', allowPromoCodes: true }, hadTrial };
+  }
+
+  return {
+    promoResult,
+    trialDays: hadTrial ? undefined : DEFAULT_STRIPE_TRIAL_DAYS,
+    hadTrial,
+  };
 }
 
 /**
@@ -321,27 +380,27 @@ export async function createCheckoutSession({
   // session may be abandoned. Superseded subscriptions are cancelled only
   // after the new one is paid (see cancelSupersededSubscriptions).
 
-  // Resolve active promotion from DB
-  const promoResult = await resolveCheckoutPromotion(planKey);
+  // Resolve active promotion from DB, then what this clinic may still get
+  const { promoResult, trialDays, hadTrial } = await resolveCheckoutTrial(
+    tenant,
+    await resolveCheckoutPromotion(planKey)
+  );
 
   const subscriptionData: StripeSubscriptionData = {
     metadata: {
       tenantId: tenant.id,
       planKey: planKey || 'unknown',
       userId,
-      hadLocalTrial: tenant.trialEndsAt ? 'true' : 'false'
+      hadLocalTrial: hadTrial ? 'true' : 'false'
     }
   };
 
-  // Determine trial days based on promotion or default behavior
+  if (trialDays) {
+    subscriptionData.trial_period_days = trialDays;
+  }
   if (promoResult.type === 'FREE_TRIAL') {
-    // Promo trial overrides any default trial logic
-    subscriptionData.trial_period_days = promoResult.trialDays;
     subscriptionData.metadata.promotionId = promoResult.promotionId;
     subscriptionData.metadata.promotionCode = promoResult.promotionCode;
-  } else if (shouldGiveStripeTrial(tenant)) {
-    // Default: 30-day trial for new users without local trial
-    subscriptionData.trial_period_days = 30;
   }
 
   // Preparar configuración de la sesión de checkout
@@ -416,27 +475,29 @@ export async function createCheckoutSessionForAPI({
   // session may be abandoned. Superseded subscriptions are cancelled only
   // after the new one is paid (see cancelSupersededSubscriptions).
 
-  // Resolve active promotion from DB
-  const promoResult = await resolveCheckoutPromotion(planKey);
+  // Resolve active promotion from DB, then what this clinic may still get
+  const { promoResult, trialDays, hadTrial } = await resolveCheckoutTrial(
+    tenant,
+    await resolveCheckoutPromotion(planKey)
+  );
 
   const subscriptionData: StripeSubscriptionData = {
     metadata: {
       tenantId: tenant.id,
       planKey: planKey || 'unknown',
       userId,
-      hadLocalTrial: tenant.trialEndsAt ? 'true' : 'false',
+      hadLocalTrial: hadTrial ? 'true' : 'false',
       ...(referralCodeId ? { referralCodeId } : {}),
       ...(referralPartnerId ? { referralPartnerId } : {}),
     }
   };
 
-  // Determine trial days based on promotion or default behavior
+  if (trialDays) {
+    subscriptionData.trial_period_days = trialDays;
+  }
   if (promoResult.type === 'FREE_TRIAL') {
-    subscriptionData.trial_period_days = promoResult.trialDays;
     subscriptionData.metadata.promotionId = promoResult.promotionId;
     subscriptionData.metadata.promotionCode = promoResult.promotionCode;
-  } else if (shouldGiveStripeTrial(tenant)) {
-    subscriptionData.trial_period_days = 30;
   }
 
   // Preparar configuración de la sesión de checkout
