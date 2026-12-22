@@ -123,6 +123,13 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [ ] El correo de solicitudes de reserva no se puede apagar, y no hay tope diario por clínica.
 - [ ] Marcar una solicitud como atendida no crea la cita; hay que agendarla a mano.
 - [ ] `OnboardingForm.errors.test.tsx` falló una vez con la máquina cargada.
+
+**Prueba en el sandbox de Stripe (21/Dic):** el sandbox manda los eventos en la versión 2025-05-28.basil de la API, que ya no trae el periodo en la suscripción ni la suscripción en la factura.
+- [x] 💳 Cancelar o fallar un cobro no cambiaba el estado de la clínica: seguía ACTIVE y los 7 días de gracia nunca empezaban. El webhook ya consulta la suscripción con la versión fija del cliente (`2024-06-20`). _PR #298._
+- [x] 💳 `invoice.payment_succeeded` no hacía nada: ni sincronizaba, ni avisaba del pago nuevo, ni registraba la comisión de referidos. _PR #298._
+- [x] 💳 Los avisos de pago a Vetify nunca salían: buscaban al dueño con `Staff.role`, una columna que no existe. _PR #298._
+- [ ] Los correos de aviso a Vetify sí salen, pero no se guardan en `EmailLog`: falla la llave foránea de `tenantId` (`src/lib/notifications/notification-logger.ts`).
+- [ ] Revisar en el dashboard de Stripe qué versión de la API tiene el endpoint live del webhook. Con el PR #298 el webhook acepta las dos formas; es para saber cuál recibe producción.
 - [ ] `__tests__/unit/lib/auth.test.ts` prueba funciones que no existen en `src/lib/auth.ts`: reescribirlo o borrarlo.
 
 **La red de pruebas:**
