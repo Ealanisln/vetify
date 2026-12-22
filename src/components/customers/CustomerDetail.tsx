@@ -19,6 +19,8 @@ import { getThemeClasses } from '../../utils/theme-colors';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { mapSpeciesToSpanish } from '@/lib/utils/pet-enum-mapping';
+import { useFormatMoney } from '@/components/providers/CurrencyProvider';
+import { SaleDetailModal } from '@/components/sales/SaleDetailModal';
 
 interface Pet {
   id: string;
@@ -46,10 +48,32 @@ interface Appointment {
 
 interface Sale {
   id: string;
-  total: number;
+  saleNumber?: string;
+  // Decimal: number from the server page, string from some API responses
+  total: number | string;
   createdAt: string;
   status: string;
 }
+
+const SALE_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Pendiente',
+  PAID: 'Pagada',
+  PARTIALLY_PAID: 'Pago parcial',
+  COMPLETED: 'Completada',
+  CANCELLED: 'Cancelada',
+  REFUNDED: 'Reembolsada',
+  PARTIALLY_REFUNDED: 'Reembolso parcial'
+};
+
+const SALE_STATUS_COLORS: Record<string, string> = {
+  PAID: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
+  COMPLETED: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
+  PENDING: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
+  PARTIALLY_PAID: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
+  CANCELLED: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
+  REFUNDED: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300',
+  PARTIALLY_REFUNDED: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300'
+};
 
 interface Customer {
   id: string;
@@ -78,6 +102,8 @@ interface CustomerDetailProps {
 export function CustomerDetail({ customer, onUpdate, onArchive, initialEditMode = false }: CustomerDetailProps) {
   const [isEditing, setIsEditing] = useState(initialEditMode);
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
+  const formatMoney = useFormatMoney();
   const [editData, setEditData] = useState({
     name: customer.name || '',
     firstName: customer.firstName || '',
@@ -471,8 +497,59 @@ export function CustomerDetail({ customer, onUpdate, onArchive, initialEditMode 
               </p>
             )}
           </Card>
+
+          {/* Recent Purchases */}
+          <Card className={`p-6 ${getThemeClasses('card.background')}`} data-testid="customer-sales">
+            <h3 className={`text-lg font-semibold mb-4 ${getThemeClasses('text.primary')}`}>
+              Compras Recientes
+            </h3>
+            {customer.sales && customer.sales.length > 0 ? (
+              <div className="space-y-3">
+                {customer.sales.slice(0, 5).map((sale) => (
+                  <button
+                    key={sale.id}
+                    type="button"
+                    onClick={() => setSelectedSaleId(sale.id)}
+                    aria-label={`Ver venta ${sale.saleNumber || ''}`.trim()}
+                    className={`block w-full text-left p-3 rounded-lg border ${getThemeClasses('border.primary')} ${getThemeClasses('hover.card')} transition-colors`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className={`text-sm font-medium ${getThemeClasses('text.primary')}`}>
+                        {sale.saleNumber || 'Venta'}
+                      </span>
+                      <span
+                        className={`px-2 py-1 text-xs rounded-full ${SALE_STATUS_COLORS[sale.status] || SALE_STATUS_COLORS.REFUNDED}`}
+                      >
+                        {SALE_STATUS_LABELS[sale.status] || sale.status}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`flex items-center text-xs ${getThemeClasses('text.muted')}`}>
+                        <CalendarIcon className="h-3 w-3 mr-1" />
+                        {formatDate(sale.createdAt)}
+                      </span>
+                      <span className={`text-sm font-semibold ${getThemeClasses('text.primary')}`}>
+                        {formatMoney(sale.total)}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className={`text-sm ${getThemeClasses('text.muted')}`}>
+                Sin compras registradas
+              </p>
+            )}
+          </Card>
         </div>
       </div>
+
+      {/* Sale detail: the ticket can be printed again from here */}
+      <SaleDetailModal
+        saleId={selectedSaleId}
+        open={!!selectedSaleId}
+        onClose={() => setSelectedSaleId(null)}
+      />
     </div>
   );
 } 
