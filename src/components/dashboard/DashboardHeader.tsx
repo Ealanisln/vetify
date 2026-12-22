@@ -17,6 +17,13 @@ interface DashboardHeaderProps {
   onMenuClick: () => void;
 }
 
+// next-themes names the themes in English; the screen reader label is Spanish.
+const THEME_LABELS: Record<string, string> = {
+  light: 'claro',
+  dark: 'oscuro',
+  system: 'sistema',
+};
+
 export function DashboardHeader({ user, tenant, onMenuClick }: DashboardHeaderProps) {
   const { mounted, theme: resolvedTheme } = useThemeAware();
   const { theme, setTheme } = useTheme();
@@ -209,7 +216,7 @@ export function DashboardHeader({ user, tenant, onMenuClick }: DashboardHeaderPr
                 ? 'bg-gray-200 dark:bg-gray-700 animate-pulse'
                 : 'bg-[#75a99c] hover:bg-[#5b9788] text-white dark:bg-[#2a3630] dark:hover:bg-[#1a2620] hover:scale-105 active:scale-95'
             }`}
-            aria-label={loading ? "Cargando..." : `Cambiar tema. Tema actual: ${theme === 'system' ? 'sistema' : theme}`}
+            aria-label={loading ? "Cargando..." : `Cambiar tema. Tema actual: ${THEME_LABELS[theme ?? 'system'] ?? theme}`}
             aria-pressed={mounted ? theme === 'dark' : undefined}
             title="Cambiar tema (luz/oscuro/sistema)"
           >
