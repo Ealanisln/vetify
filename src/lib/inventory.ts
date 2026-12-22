@@ -107,7 +107,8 @@ export async function getInventoryItemById(
  */
 export async function createInventoryItem(
   tenantId: string,
-  data: InventoryFormData
+  data: InventoryFormData,
+  staffId?: string | null
 ): Promise<InventoryItemWithStock> {
   const item = await prisma.$transaction(async (tx) => {
     // Crear el producto
@@ -142,7 +143,8 @@ export async function createInventoryItem(
           itemId: newItem.id,
           type: 'PURCHASE_IN',
           quantity: data.quantity,
-          reason: 'Stock inicial'
+          reason: 'Stock inicial',
+          staffId: staffId ?? undefined
         }
       });
     }
@@ -159,7 +161,8 @@ export async function createInventoryItem(
 export async function updateInventoryItem(
   tenantId: string,
   itemId: string,
-  data: Partial<InventoryFormData>
+  data: Partial<InventoryFormData>,
+  staffId?: string | null
 ): Promise<InventoryItemWithStock> {
   const currentItem = await prisma.inventoryItem.findUniqueOrThrow({
     where: { id: itemId, tenantId }
@@ -202,7 +205,8 @@ export async function updateInventoryItem(
           itemId: itemId,
           type: difference > 0 ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT',
           quantity: Math.abs(difference),
-          reason: 'Ajuste manual de inventario'
+          reason: 'Ajuste manual de inventario',
+          staffId: staffId ?? undefined
         }
       });
     }

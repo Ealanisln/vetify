@@ -15,6 +15,7 @@ import { AddProductModal } from './AddProductModal';
 import { EditProductModal } from './EditProductModal';
 import { getInventoryCategories } from '../../lib/inventory';
 import { INVENTORY_UPDATED_EVENT } from './LowStockAlert';
+import { formatExpirationDate } from './expiration';
 import { ResponsiveTable } from '../ui/ResponsiveTable';
 import { themeColors, responsive } from '../../utils/theme-colors';
 import { useLocation } from '@/components/providers/LocationProvider';
@@ -133,11 +134,6 @@ export function InventoryMain({ tenantId }: InventoryMainProps) {
     }
   };
 
-  const formatDate = (date: Date | string | null) => {
-    if (!date) return '-';
-    return new Date(date).toLocaleDateString('es-ES');
-  };
-
   const totalPages = Math.ceil(totalItems / itemsPerPage);
 
   // Define columns for the responsive table
@@ -229,7 +225,7 @@ export function InventoryMain({ tenantId }: InventoryMainProps) {
       mobileLabel: 'Vence',
       render: (item: InventoryItemWithStock) => (
         <span className={`text-sm ${themeColors.text.primary}`}>
-          {formatDate(item.expirationDate)}
+          {formatExpirationDate(item.expirationDate)}
         </span>
       ),
     },

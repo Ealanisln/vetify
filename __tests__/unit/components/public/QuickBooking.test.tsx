@@ -61,13 +61,8 @@ jest.mock('@/lib/color-utils', () => ({
   }),
 }));
 
-// Mock date-format utility
-jest.mock('@/lib/utils/date-format', () => ({
-  formatDate: (date: string) => {
-    const d = new Date(date);
-    return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
-  },
-}));
+// date-format is not mocked: the confirmation shows the day through the real
+// helper. The timezone case (#320) lives in QuickBooking.preferred-date-timezone.test.tsx.
 
 // Mock fetch
 const mockFetch = jest.fn();

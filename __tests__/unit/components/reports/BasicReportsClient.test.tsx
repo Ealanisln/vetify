@@ -25,8 +25,6 @@ const createMockReportsData = () => ({
     averageTicket: 300,
     dailySales: [],
     monthlySales: [],
-    weeklySales: 7500,
-    yearlySales: 360000,
   },
   customers: {
     totalCustomers: 150,

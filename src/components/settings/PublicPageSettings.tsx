@@ -261,7 +261,7 @@ export function PublicPageSettings({ }: PublicPageSettingsProps) {
       </Card>
 
       {/* Tabs Navigation */}
-      <div className="flex gap-2 border-b pb-2 overflow-x-auto">
+      <div className="flex gap-2 border-b border-gray-200 dark:border-gray-700 pb-2 overflow-x-auto">
         {[
           { id: 'general', label: 'General', icon: Globe },
           { id: 'images', label: 'Imagenes', icon: ImageIcon },
@@ -364,7 +364,7 @@ export function PublicPageSettings({ }: PublicPageSettingsProps) {
                   id="themeColor"
                   value={data.publicThemeColor || '#75a99c'}
                   onChange={(e) => handleChange('publicThemeColor', e.target.value)}
-                  className="w-12 h-10 rounded border cursor-pointer"
+                  className="w-12 h-10 rounded border border-gray-300 dark:border-gray-600 cursor-pointer"
                 />
                 <Input
                   value={data.publicThemeColor || '#75a99c'}
@@ -373,14 +373,14 @@ export function PublicPageSettings({ }: PublicPageSettingsProps) {
                   placeholder="#75a99c"
                 />
                 <div
-                  className="w-20 h-10 rounded border"
+                  className="w-20 h-10 rounded border border-gray-300 dark:border-gray-600"
                   style={{ backgroundColor: data.publicThemeColor || '#75a99c' }}
                 />
               </div>
             </div>
 
             {/* Booking Toggle */}
-            <div className="flex items-center justify-between p-4 border rounded-lg">
+            <div className="flex items-center justify-between p-4 border border-gray-200 dark:border-gray-700 rounded-lg">
               <div>
                 <Label className="font-medium">Reservas Online</Label>
                 <p className="text-sm text-gray-500">

@@ -20,6 +20,13 @@ export const dynamic = 'force-dynamic';
 const VALID_TYPES = ['all', 'revenue', 'inventory', 'performance', 'comparison'] as const;
 type ReportType = (typeof VALID_TYPES)[number];
 
+/** A date from the query string: undefined when absent, null when it is not a date. */
+function parseDateParam(value: string | null): Date | undefined | null {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { tenant, staff } = await requireAuth();
@@ -72,11 +79,31 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Parse date range
-    const dateRange = {
-      startDate: startDateParam ? new Date(startDateParam) : undefined,
-      endDate: endDateParam ? new Date(endDateParam) : undefined,
-    };
+    // Parse date range. A bad date is the caller's mistake: answer 400 here
+    // instead of letting the query fail later as a generic 500.
+    const startDate = parseDateParam(startDateParam);
+    const endDate = parseDateParam(endDateParam);
+
+    if (startDate === null) {
+      return NextResponse.json(
+        { error: 'La fecha de inicio no es válida.' },
+        { status: 400 }
+      );
+    }
+    if (endDate === null) {
+      return NextResponse.json(
+        { error: 'La fecha de fin no es válida.' },
+        { status: 400 }
+      );
+    }
+    if (startDate && endDate && startDate > endDate) {
+      return NextResponse.json(
+        { error: 'La fecha de inicio no puede ser posterior a la fecha de fin.' },
+        { status: 400 }
+      );
+    }
+
+    const dateRange = { startDate, endDate };
 
     // Comparison mode - get data for multiple locations
     if (compareMode || reportType === 'comparison') {
@@ -217,11 +244,12 @@ export async function GET(request: NextRequest) {
       if (error.message.includes('No tienes acceso') || error.message.includes('Access denied')) {
         return NextResponse.json({ error: error.message }, { status: 403 });
       }
-      return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    // Anything else is a server fault (usually a failed query). Its message
+    // carries the query, with tenant and location ids, so it stays in the log.
     return NextResponse.json(
-      { error: 'Error interno del servidor' },
+      { error: 'No se pudo cargar el reporte. Intenta de nuevo en unos minutos.' },
       { status: 500 }
     );
   }
