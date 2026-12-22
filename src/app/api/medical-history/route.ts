@@ -3,12 +3,12 @@ import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import {
   MedicalHistoryInputError,
   createMedicalHistory,
+  getAttendingStaffForUser,
   getRecentMedicalHistories,
   getMedicalHistoryStats,
   getPetMedicalHistory,
   searchMedicalHistories
 } from '../../../lib/medical-history';
-import { prisma } from '../../../lib/prisma';
 import { getTenantTimeZone, parseClinicDateTimeInput } from '../../../lib/clinical-dates';
 import { MedicalHistoryFormData } from '@/types';
 import { parsePagination } from '../../../lib/security/validation-schemas';
@@ -125,11 +125,9 @@ export async function POST(request: Request) {
       visitDate = parsed;
     }
 
-    // MedicalHistory.staffId references Staff, not the Kinde user
-    const staff = await prisma.staff.findFirst({
-      where: { userId: user.id, tenantId, isActive: true },
-      select: { id: true }
-    });
+    // MedicalHistory.staffId references Staff, not the Kinde user. It is the
+    // signed-in user's own row in this clinic: a staffId in the body is ignored.
+    const staff = await getAttendingStaffForUser(tenantId, user.id);
 
     // Crear la entrada de historia clínica
     const history = await createMedicalHistory(tenantId, staff?.id ?? null, {

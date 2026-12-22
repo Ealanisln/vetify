@@ -32,6 +32,22 @@ function prescriptionLine(prescription: PrescriptionInput, name: string): string
 }
 
 /**
+ * The Staff row a consultation is saved under: the one linked to the
+ * signed-in user, inside their own clinic and still active. Never taken from
+ * the request. Used by the route that saves and by the form that shows the
+ * name beforehand, so what the user sees is what gets stored.
+ */
+export async function getAttendingStaffForUser(
+  tenantId: string,
+  userId: string
+): Promise<{ id: string; name: string } | null> {
+  return prisma.staff.findFirst({
+    where: { userId, tenantId, isActive: true },
+    select: { id: true, name: true }
+  });
+}
+
+/**
  * Crear nueva entrada en la historia clínica.
  *
  * Prescription rows need an inventory product and a responsible staff member

@@ -18,6 +18,12 @@ import { PrescriptionProductInput, type InventoryProductOption } from './Prescri
 
 interface NewMedicalHistoryFormProps {
   tenantId: string;
+  /**
+   * Name of the staff record the consultation will be saved under (the
+   * signed-in user's own). null: the account has no staff record in the
+   * clinic. Omitted: nothing is shown.
+   */
+  attendingStaffName?: string | null;
 }
 
 interface Pet {
@@ -52,7 +58,7 @@ interface MedicalHistoryFormData {
   }>;
 }
 
-export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
+export function NewMedicalHistoryForm({ attendingStaffName }: NewMedicalHistoryFormProps) {
   const router = useRouter();
   const [pets, setPets] = useState<Pet[]>([]);
   const [selectedPet, setSelectedPet] = useState<Pet | null>(null);
@@ -297,6 +303,29 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                   </p>
                 </div>
               </div>
+
+              {attendingStaffName !== undefined && (
+                <div
+                  className="rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2"
+                  data-testid="attending-staff"
+                >
+                  {attendingStaffName ? (
+                    <>
+                      <p className="text-sm text-gray-900 dark:text-gray-100">
+                        Atendido por: <span className="font-medium">{attendingStaffName}</span>
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        La consulta se guarda a nombre de quien tiene la sesión iniciada.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-amber-700 dark:text-amber-300">
+                      Tu cuenta no tiene un registro de personal en esta clínica, así que la consulta se guardará sin
+                      responsable.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">

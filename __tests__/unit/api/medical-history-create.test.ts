@@ -70,6 +70,25 @@ describe('POST /api/medical-history', () => {
     expect(data.staffId).toBe('staff-uuid-1');
   });
 
+  // #299: the record belongs to whoever is signed in, whatever the body says
+  it('ignores a staffId sent by the client', async () => {
+    const res = await POST(request({ ...base, prescriptions: [], staffId: 'staff-of-someone-else' }));
+
+    expect(res.status).toBe(201);
+    const data = prismaMock.medicalHistory.create.mock.calls[0][0].data as any;
+    expect(data.staffId).toBe('staff-uuid-1');
+  });
+
+  it("looks for the user's staff row only inside their clinic and only if active", async () => {
+    await POST(request({ ...base, prescriptions: [] }));
+
+    expect(prismaMock.staff.findFirst.mock.calls[0][0]!.where).toEqual({
+      userId: 'kinde_user_1',
+      tenantId: 'tenant-1',
+      isActive: true,
+    });
+  });
+
   it('answers 403 to a deactivated staff member and stores nothing', async () => {
     prismaMock.user.findUnique.mockResolvedValue(userWithStaff([staffOfUser(false)]));
     prismaMock.user.findFirst.mockResolvedValue({ id: 'kinde_owner' } as any);
