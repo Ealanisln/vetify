@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
-import { createSale, getRecentSales, getSalesStats } from '../../../lib/sales';
+import { createSale, getRecentSales, getSalesStats, SaleValidationError } from '../../../lib/sales';
 import { SaleFormData } from '@/types';
 import { parsePagination } from '../../../lib/security/validation-schemas';
 import { findUserById } from '@/lib/db/queries/users';
@@ -87,16 +87,17 @@ export async function POST(request: Request) {
 
     return NextResponse.json(sale, { status: 201 });
   } catch (error) {
-    console.error('Error en POST /api/sales:', error);
-    
-    // Si es un error de validación de caja, devolver mensaje específico
-    if (error instanceof Error && error.message.includes('caja abierta')) {
+    // Errores que la clínica puede corregir (caja cerrada, stock insuficiente):
+    // mensaje específico en español
+    if (error instanceof SaleValidationError) {
       return NextResponse.json(
-        { error: error.message },
+        { error: error.message, code: error.code },
         { status: 400 }
       );
     }
-    
+
+    console.error('Error en POST /api/sales:', error);
+
     return NextResponse.json(
       { error: 'Error interno del servidor' },
       { status: 500 }

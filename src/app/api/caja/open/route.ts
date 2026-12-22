@@ -38,6 +38,23 @@ export async function POST(request: Request) {
       );
     }
 
+    // Una sola caja abierta por ubicación: la venta en efectivo se registra en
+    // la caja abierta de su ubicación y con dos no se sabría en cuál entró el dinero.
+    const alreadyOpen = await prisma.cashDrawer.findFirst({
+      where: { tenantId, locationId: locationId || null, status: 'OPEN' },
+      select: { id: true }
+    });
+    if (alreadyOpen) {
+      return NextResponse.json(
+        {
+          error: 'Ya hay una caja abierta en esta ubicación. Ciérrala antes de abrir otra.',
+          code: 'DRAWER_ALREADY_OPEN',
+          drawerId: alreadyOpen.id
+        },
+        { status: 409 }
+      );
+    }
+
     // Validar el cajero seleccionado si se proporcionó
     let validatedStaffId: string | null = null;
     if (staffId) {

@@ -1,6 +1,30 @@
 import { prisma } from './prisma';
 import { SaleFormData, SaleWithDetails, CustomerSearchResult, ProductSearchResult } from '@/types';
 import { triggerWebhookEvent } from './webhooks';
+import { formatInTimeZone } from 'date-fns-tz';
+import { clinicDayRange, clinicToday } from './clinic-timezone';
+import { getTenantTimeZone } from './tenant-timezone';
+
+export type SaleValidationCode =
+  | 'NO_OPEN_DRAWER'
+  | 'INVALID_QUANTITY'
+  | 'PRODUCT_NOT_FOUND'
+  | 'INSUFFICIENT_STOCK';
+
+/**
+ * A sale the clinic can fix by itself (open the drawer, adjust the cart).
+ * The message is in Spanish and safe to show to the user; the API answers 400.
+ */
+export class SaleValidationError extends Error {
+  readonly code: SaleValidationCode;
+
+  constructor(code: SaleValidationCode, message: string) {
+    super(message);
+    this.name = 'SaleValidationError';
+    this.code = code;
+    Object.setPrototypeOf(this, SaleValidationError.prototype);
+  }
+}
 
 /**
  * Buscar clientes con sus mascotas para el POS
@@ -144,35 +168,25 @@ export async function searchProducts(
 export const searchProductsAndServices = searchProducts;
 
 /**
- * Generar número de venta único (para uso fuera de transacciones)
+ * Generar número de venta único.
+ * Formato: YYYYMMDD-HHMMSSmmm con la fecha y hora de la clínica (el servidor
+ * corre en UTC y de noche el folio saldría con la fecha del día siguiente).
  */
 export async function generateSaleNumber(tenantId: string): Promise<string> {
-  return generateSaleNumberWithClient(prisma, tenantId);
+  return formatSaleNumber(new Date(), await getTenantTimeZone(tenantId));
 }
 
-/**
- * Generar número de venta único (para uso dentro de transacciones)
- * Usa timestamp + random para garantizar unicidad
- * @param _client - Cliente Prisma (reservado para futuras consultas de secuencia)
- * @param _tenantId - ID del tenant (reservado para secuencias por tenant)
- */
-async function generateSaleNumberWithClient(
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _client: typeof prisma | Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _tenantId: string
-): Promise<string> {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const seconds = String(now.getSeconds()).padStart(2, '0');
-  const ms = String(now.getMilliseconds()).padStart(3, '0');
+function formatSaleNumber(instant: Date, timeZone: string): string {
+  return formatInTimeZone(instant, timeZone, 'yyyyMMdd-HHmmssSSS');
+}
 
-  // Formato: YYYYMMDD-HHMMSSmmm (totalmente único basado en timestamp)
-  return `${year}${month}${day}-${hours}${minutes}${seconds}${ms}`;
+/** Cantidad sin ceros de relleno: 3, 2.5 */
+function formatQuantity(quantity: number): string {
+  return String(Math.round(quantity * 100) / 100);
+}
+
+function insufficientStockMessage(name: string, available: number, requested: number): string {
+  return `Stock insuficiente para "${name}": hay ${formatQuantity(available)} disponibles y se intentan vender ${formatQuantity(requested)}.`;
 }
 
 /**
@@ -196,38 +210,97 @@ export async function createSale(
   // Total = subtotal - descuento (NO sumamos tax porque ya está incluido en precios)
   const total = subtotal - discount;
 
+  // Una cantidad en cero o negativa sumaría stock y restaría del total
+  for (const item of saleData.items) {
+    if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+      throw new SaleValidationError(
+        'INVALID_QUANTITY',
+        `La cantidad de "${item.description}" debe ser mayor a cero.`
+      );
+    }
+  }
+
+  // Unidades pedidas por producto (el carrito puede traer el mismo producto en varias líneas)
+  const requestedByProduct = new Map<string, { quantity: number; description: string }>();
+  for (const item of saleData.items) {
+    if (item.type === 'product' && item.itemId) {
+      const previous = requestedByProduct.get(item.itemId);
+      requestedByProduct.set(item.itemId, {
+        quantity: (previous?.quantity ?? 0) + item.quantity,
+        description: previous?.description ?? item.description
+      });
+    }
+  }
+
+  const timeZone = await getTenantTimeZone(tenantId);
+
   const sale = await prisma.$transaction(async (tx) => {
-    // Generar número de venta DENTRO de la transacción para evitar duplicados
-    const saleNumber = await generateSaleNumberWithClient(tx, tenantId);
+    // No vender más de lo que hay: se valida antes de escribir nada
+    if (requestedByProduct.size > 0) {
+      const stockItems = await tx.inventoryItem.findMany({
+        where: { id: { in: [...requestedByProduct.keys()] }, tenantId },
+        select: { id: true, name: true, quantity: true }
+      });
+      const stockById = new Map(stockItems.map(stockItem => [stockItem.id, stockItem]));
+      const shortages: string[] = [];
 
-    // Buscar el turno activo para obtener el cajero
-    let staffId: string | null = null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+      for (const [itemId, requested] of requestedByProduct) {
+        const stockItem = stockById.get(itemId);
+        if (!stockItem) {
+          throw new SaleValidationError(
+            'PRODUCT_NOT_FOUND',
+            `El producto "${requested.description}" ya no está en el inventario. Quítalo del carrito e intenta de nuevo.`
+          );
+        }
+        const available = Number(stockItem.quantity);
+        if (requested.quantity > available) {
+          shortages.push(insufficientStockMessage(stockItem.name, available, requested.quantity));
+        }
+      }
 
-    const activeShift = await tx.cashShift.findFirst({
+      if (shortages.length > 0) {
+        throw new SaleValidationError('INSUFFICIENT_STOCK', shortages.join(' '));
+      }
+    }
+
+    const saleNumber = formatSaleNumber(new Date(), timeZone);
+
+    // Caja abierta de la ubicación y su turno activo. La venta en efectivo se
+    // registra en esa caja y en ese turno; el cajero del turno queda en la venta.
+    // Una caja abierta acepta ventas hasta que se cierra, sin importar cuándo se abrió.
+    const currentDrawer = await tx.cashDrawer.findFirst({
       where: {
         tenantId,
-        status: 'ACTIVE',
-        drawer: {
-          status: 'OPEN',
-          ...(saleData.locationId && { locationId: saleData.locationId }),
-          openedAt: {
-            gte: today,
-            lt: tomorrow
-          }
-        }
+        ...(saleData.locationId && { locationId: saleData.locationId }),
+        status: 'OPEN'
       },
-      select: {
-        cashierId: true
-      }
+      // Orden definido por si quedaran dos cajas abiertas en la misma ubicación
+      orderBy: [{ openedAt: 'desc' }, { id: 'asc' }]
     });
 
-    if (activeShift) {
-      staffId = activeShift.cashierId;
+    if (saleData.paymentMethod === 'CASH' && !currentDrawer) {
+      throw new SaleValidationError(
+        'NO_OPEN_DRAWER',
+        'No se puede procesar una venta en efectivo sin tener la caja abierta. Por favor, abra la caja primero.'
+      );
     }
+
+    const activeShift = currentDrawer
+      ? await tx.cashShift.findFirst({
+          where: {
+            tenantId,
+            drawerId: currentDrawer.id,
+            status: 'ACTIVE'
+          },
+          orderBy: { startedAt: 'desc' },
+          select: {
+            id: true,
+            cashierId: true
+          }
+        })
+      : null;
+
+    const staffId = activeShift?.cashierId ?? null;
 
     // Crear la venta
     const newSale = await tx.sale.create({
@@ -265,12 +338,26 @@ export async function createSale(
 
       // Si es un producto, descontar del inventario
       if (item.type === 'product' && item.itemId) {
-        await tx.inventoryItem.update({
-          where: { id: item.itemId },
+        // Descuento condicionado a que siga habiendo existencia: si otra venta
+        // se llevó las unidades entre la validación y este punto, no descuenta
+        // nada y la transacción completa se revierte.
+        const discounted = await tx.inventoryItem.updateMany({
+          where: {
+            id: item.itemId,
+            tenantId,
+            quantity: { gte: item.quantity }
+          },
           data: {
             quantity: { decrement: item.quantity }
           }
         });
+
+        if (discounted.count === 0) {
+          throw new SaleValidationError(
+            'INSUFFICIENT_STOCK',
+            `Stock insuficiente para "${item.description}": las existencias cambiaron mientras se procesaba la venta. Revisa el carrito e intenta de nuevo.`
+          );
+        }
 
         // Registrar movimiento de inventario
         await tx.inventoryMovement.create({
@@ -287,34 +374,13 @@ export async function createSale(
       }
     }
 
-    // Si es pago en efectivo, verificar si hay caja abierta
+    // Si es pago en efectivo, registrar el movimiento en la caja y el turno
     let cashTransactionId: string | undefined;
-    if (saleData.paymentMethod === 'CASH') {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-
-      const currentDrawer = await tx.cashDrawer.findFirst({
-        where: {
-          tenantId,
-          ...(saleData.locationId && { locationId: saleData.locationId }),
-          status: 'OPEN',
-          openedAt: {
-            gte: today,
-            lt: tomorrow
-          }
-        }
-      });
-
-      if (!currentDrawer) {
-        throw new Error('No se puede procesar una venta en efectivo sin tener la caja abierta. Por favor, abra la caja primero.');
-      }
-
-      // Crear transacción de caja
+    if (saleData.paymentMethod === 'CASH' && currentDrawer) {
       const cashTransaction = await tx.cashTransaction.create({
         data: {
           drawerId: currentDrawer.id,
+          ...(activeShift && { shiftId: activeShift.id }),
           amount: saleData.amountPaid,
           type: 'SALE_CASH',
           description: `Venta ${saleNumber}`,
@@ -429,14 +495,19 @@ export async function getRecentSales(
  * Obtener estadísticas de ventas
  */
 export async function getSalesStats(tenantId: string, locationId?: string) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // Día y mes de la clínica, no del servidor (UTC)
+  const timeZone = await getTenantTimeZone(tenantId);
+  const clinicDate = clinicToday(timeZone);
+  const [year, month] = clinicDate.split('-').map(Number);
+  const firstOfMonth = (y: number, m: number) =>
+    new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10);
 
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  const todayRange = clinicDayRange(clinicDate, timeZone);
+  const today = todayRange.start;
+  const tomorrow = new Date(todayRange.end.getTime() + 1);
 
-  const thisMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  const thisMonth = clinicDayRange(firstOfMonth(year, month), timeZone).start;
+  const nextMonth = clinicDayRange(firstOfMonth(year, month + 1), timeZone).start;
 
   const [todaySales, monthSales, totalSales] = await Promise.all([
     prisma.sale.aggregate({

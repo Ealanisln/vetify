@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '../../../../lib/auth';
 import { prisma } from '../../../../lib/prisma';
 import { z } from 'zod';
+import { roundMoney, summarizeCashMovements } from '@/lib/cash-reconciliation';
 import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const closeDrawerSchema = z.object({
@@ -39,68 +40,81 @@ export async function POST(request: Request) {
       );
     }
 
-    // Calcular ventas en efectivo del día (filtradas por ubicación si aplica)
-    const cashPayments = await prisma.salePayment.aggregate({
-      where: {
-        paymentMethod: 'CASH',
-        paymentDate: {
-          gte: openDrawer.openedAt,
-          lt: new Date()
+    const closedAt = new Date();
+
+    const { closedDrawer, closedShiftsCount } = await prisma.$transaction(async (tx) => {
+      // Esperado = monto inicial + movimientos de ESTA caja (no las ventas de la
+      // ubicación por ventana de tiempo, que incluirían las de otra caja).
+      const drawerMovements = await tx.cashTransaction.groupBy({
+        by: ['type'],
+        where: { drawerId: openDrawer.id },
+        _sum: { amount: true }
+      });
+
+      const expectedAmount = roundMoney(
+        Number(openDrawer.initialAmount) + summarizeCashMovements(drawerMovements).netTotal
+      );
+      const difference = roundMoney(finalAmount - expectedAmount);
+
+      // Cerrar la caja
+      const closedDrawer = await tx.cashDrawer.update({
+        where: { id: openDrawer.id },
+        data: {
+          status: 'CLOSED',
+          closedAt,
+          closedById: user.id,
+          finalAmount,
+          expectedAmount,
+          difference
         },
-        sale: {
-          tenantId,
-          status: 'COMPLETED',
-          ...(openDrawer.locationId && { locationId: openDrawer.locationId })
+        include: {
+          openedBy: {
+            select: { name: true }
+          },
+          closedBy: {
+            select: { name: true }
+          }
         }
-      },
-      _sum: {
-        amount: true
-      }
-    });
+      });
 
-    const totalCashSales = Number(cashPayments._sum.amount || 0);
-    const expectedAmount = Number(openDrawer.initialAmount) + totalCashSales;
-    const difference = finalAmount - expectedAmount;
-
-    // Cerrar la caja
-    const closedDrawer = await prisma.cashDrawer.update({
-      where: { id: openDrawer.id },
-      data: {
-        status: 'CLOSED',
-        closedAt: new Date(),
-        closedById: user.id,
-        finalAmount,
-        expectedAmount,
-        difference
-      },
-      include: {
-        openedBy: {
-          select: { name: true }
+      // Auto-cerrar los turnos activos de esta caja, cada uno contra sus propios movimientos
+      const activeShifts = await tx.cashShift.findMany({
+        where: {
+          drawerId: openDrawer.id,
+          status: 'ACTIVE'
         },
-        closedBy: {
-          select: { name: true }
-        }
-      }
-    });
+        select: { id: true, startingBalance: true }
+      });
 
-    // Auto-cerrar turnos activos de esta caja
-    const closedShifts = await prisma.cashShift.updateMany({
-      where: {
-        drawerId: openDrawer.id,
-        status: 'ACTIVE'
-      },
-      data: {
-        status: 'ENDED',
-        endedAt: new Date(),
-        endingBalance: finalAmount,
-        expectedBalance: expectedAmount,
-        difference: difference
+      for (const shift of activeShifts) {
+        const shiftMovements = await tx.cashTransaction.groupBy({
+          by: ['type'],
+          where: { shiftId: shift.id },
+          _sum: { amount: true }
+        });
+
+        const expectedBalance = roundMoney(
+          Number(shift.startingBalance) + summarizeCashMovements(shiftMovements).netTotal
+        );
+
+        await tx.cashShift.update({
+          where: { id: shift.id },
+          data: {
+            status: 'ENDED',
+            endedAt: closedAt,
+            endingBalance: finalAmount,
+            expectedBalance,
+            difference: roundMoney(finalAmount - expectedBalance)
+          }
+        });
       }
+
+      return { closedDrawer, closedShiftsCount: activeShifts.length };
     });
 
     return NextResponse.json({
       ...closedDrawer,
-      closedShiftsCount: closedShifts.count
+      closedShiftsCount
     });
   } catch (error) {
     if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();

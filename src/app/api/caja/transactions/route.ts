@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '../../../../lib/auth';
 import { prisma } from '../../../../lib/prisma';
 import { parsePagination } from '../../../../lib/security/validation-schemas';
+import { clinicDayRange, clinicToday } from '@/lib/clinic-timezone';
+import { getTenantTimeZone } from '@/lib/tenant-timezone';
 import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 interface TransactionData {
@@ -30,10 +32,9 @@ export async function GET(request: Request) {
 
     // Si solo quieren el resumen
     if (summary) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      // "Del día" es el día de la clínica, no el del servidor (UTC)
+      const timeZone = await getTenantTimeZone(tenantId);
+      const { start: dayStart, end: dayEnd } = clinicDayRange(clinicToday(timeZone), timeZone);
 
       // Obtener caja (por ID específico o la más reciente)
       const currentDrawer = drawerId
@@ -79,8 +80,8 @@ export async function GET(request: Request) {
             in: ['CREDIT_CARD', 'DEBIT_CARD']
           },
           paymentDate: {
-            gte: today,
-            lt: tomorrow
+            gte: dayStart,
+            lte: dayEnd
           },
           sale: {
             tenantId,
@@ -99,8 +100,8 @@ export async function GET(request: Request) {
           tenantId,
           status: { in: ['COMPLETED', 'PAID'] },
           createdAt: {
-            gte: today,
-            lt: tomorrow
+            gte: dayStart,
+            lte: dayEnd
           },
           ...(locationId && { locationId })
         },
