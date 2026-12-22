@@ -130,6 +130,19 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [x] 💳 Los avisos de pago a Vetify nunca salían: buscaban al dueño con `Staff.role`, una columna que no existe. _PR #298._
 - [ ] Los correos de aviso a Vetify sí salen, pero no se guardan en `EmailLog`: falla la llave foránea de `tenantId` (`src/lib/notifications/notification-logger.ts`).
 - [ ] Revisar en el dashboard de Stripe qué versión de la API tiene el endpoint live del webhook. Con el PR #298 el webhook acepta las dos formas; es para saber cuál recibe producción.
+
+**Repaso del flujo principal (21/Dic):** en `development.vetify.pro` con una clínica de prueba, antes de v1.16.0. Renovar la suscripción, crear cliente, mascota, cita y consulta funcionan. La venta no se completó porque la caja estaba cerrada; Caja tiene su revisión aparte. Lo que salió, cada uno con su issue:
+- [ ] La consulta queda a nombre de otro miembro del personal, no de quien la registra. _#299._
+- [ ] Meta Pixel se carga dentro del panel, duplica su ID e intenta enviar formularios (la CSP lo bloquea). _#300._
+- [ ] 💳 Una suscripción pagada vencida muestra el aviso de periodo de prueba; además, con el plan vencido no se puede ni consultar datos. _#301._
+- [ ] "Crear Cita para este cliente" no tiene salida si el cliente no tiene mascota. _#302._
+- [ ] Punto de Venta no avisa que la caja está cerrada hasta procesar la venta. _#303._
+- [ ] Tras crear un cliente sin mascotas el botón dice "Reintentar mascotas". _#304._
+- [ ] Contadores que no coinciden con las listas: citas programadas del inicio, total de consultas, horarios "ocupados". _#305._
+- [ ] Textos sin acentos, "Subscripción", plurales ("1 mascotas") y nombres inconsistentes (Equipo/Personal). _#306._
+- [ ] El aviso de instalar la app y el botón de reportar error tapan contenido; etiqueta "Plan Gratuito" con plan vencido. _#307._
+- [ ] Error de hidratación de React en la pantalla de Equipo. _#308._
+- [ ] Accesibilidad: campos sin etiqueta, resultados que no son botones, calendario en inglés. _#309._
 - [ ] `__tests__/unit/lib/auth.test.ts` prueba funciones que no existen en `src/lib/auth.ts`: reescribirlo o borrarlo.
 
 **La red de pruebas:**
