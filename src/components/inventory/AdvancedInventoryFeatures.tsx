@@ -15,6 +15,7 @@ import {
   FunnelIcon,
 } from '@heroicons/react/24/outline';
 import { themeColors } from '@/utils/theme-colors';
+import { formatExpirationDate } from './expiration';
 
 type TabValue = 'rotation' | 'alerts' | 'movements' | 'expiration';
 
@@ -569,7 +570,7 @@ export function AdvancedInventoryFeatures({ tenantId }: AdvancedInventoryFeature
                           <td className={`py-3 px-4 ${themeColors.text.primary}`}>{item.quantity}</td>
                           <td className={`py-3 px-4 ${themeColors.text.secondary}`}>{item.batchNumber || '-'}</td>
                           <td className={`py-3 px-4 ${themeColors.text.primary}`}>
-                            {item.expirationDate ? formatDate(item.expirationDate) : '-'}
+                            {formatExpirationDate(item.expirationDate)}
                           </td>
                           <td className="py-3 px-4">
                             {daysUntilExpiry !== null && (
