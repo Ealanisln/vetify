@@ -12,6 +12,7 @@ import { prisma } from "./prisma";
 import type { StaffPositionType } from "./staff-positions";
 import { SubscriptionRequiredError } from "./subscription/subscription-required-error";
 import { hasSubscriptionAccess, type SubscriptionAccessTenant } from "./subscription/access";
+import { getSubscriptionRequiredRedirect } from "./subscription/denial-reason";
 import {
   STAFF_ACCESS_DENIED_CODE,
   STAFF_ACCESS_DENIED_MESSAGE,
@@ -214,7 +215,7 @@ export async function requireActiveSubscription() {
   const { user, tenant } = await requireAuth();
 
   if (!hasActiveSubscription(tenant)) {
-    redirect('/dashboard/settings?tab=subscription&reason=trial_expired');
+    redirect(getSubscriptionRequiredRedirect(tenant));
   }
 
   return { user, tenant };

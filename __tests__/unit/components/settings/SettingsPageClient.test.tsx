@@ -69,4 +69,40 @@ describe('SettingsPageClient', () => {
 
     expect(screen.getByTestId('settings-tab-webhooks')).toBeDisabled();
   });
+
+  describe('aviso sin acceso (#301)', () => {
+    it('says the trial expired for an expired trial', () => {
+      render(
+        <SettingsPageClient
+          tenant={tenant}
+          isActiveSubscription={false}
+          denialReason="trial_expired"
+        />
+      );
+
+      expect(screen.getByTestId('subscription-denial-notice')).toHaveTextContent(
+        'Tu período de prueba ha expirado'
+      );
+    });
+
+    it('says the subscription expired for an expired paid plan', () => {
+      render(
+        <SettingsPageClient
+          tenant={tenant}
+          isActiveSubscription={false}
+          denialReason="subscription_expired"
+        />
+      );
+
+      const notice = screen.getByTestId('subscription-denial-notice');
+      expect(notice).toHaveTextContent('Tu suscripción ha expirado');
+      expect(notice).not.toHaveTextContent('período de prueba');
+    });
+
+    it('shows no notice with an active subscription', () => {
+      render(<SettingsPageClient tenant={tenant} isActiveSubscription />);
+
+      expect(screen.queryByTestId('subscription-denial-notice')).not.toBeInTheDocument();
+    });
+  });
 });

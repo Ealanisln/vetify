@@ -10,6 +10,7 @@ import { CurrencySettings } from '../../../components/settings/CurrencySettings'
 import { NotificationSettings } from '../../../components/settings/NotificationSettings';
 import { SubscriptionManager } from '../../../components/subscription';
 import type { TenantWithPlan } from '@/types';
+import type { SubscriptionDenialReason } from '@/lib/subscription/denial-reason';
 import {
   Settings,
   Wrench,
@@ -138,9 +139,22 @@ const settingsSections = [
 interface SettingsPageClientProps {
   tenant: TenantWithPlan;
   isActiveSubscription: boolean;
+  /** Why the clinic has no access; only read when isActiveSubscription is false */
+  denialReason?: SubscriptionDenialReason;
 }
 
-export function SettingsPageClient({ tenant, isActiveSubscription }: SettingsPageClientProps) {
+const DENIAL_NOTICE: Record<SubscriptionDenialReason, string> = {
+  trial_expired:
+    'Tu período de prueba ha expirado. Suscríbete para acceder a todas las opciones de configuración.',
+  subscription_expired:
+    'Tu suscripción ha expirado. Renueva tu plan para acceder a todas las opciones de configuración.',
+};
+
+export function SettingsPageClient({
+  tenant,
+  isActiveSubscription,
+  denialReason = 'trial_expired',
+}: SettingsPageClientProps) {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get('tab');
 
@@ -224,9 +238,12 @@ export function SettingsPageClient({ tenant, isActiveSubscription }: SettingsPag
 
       {/* Warning banner for expired subscription */}
       {!isActiveSubscription && (
-        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
+        <div
+          className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4"
+          data-testid="subscription-denial-notice"
+        >
           <p className="text-amber-800 dark:text-amber-200 text-sm">
-            Tu período de prueba ha expirado. Suscríbete para acceder a todas las opciones de configuración.
+            {DENIAL_NOTICE[denialReason]}
           </p>
         </div>
       )}
