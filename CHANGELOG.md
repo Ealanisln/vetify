@@ -7,7 +7,7 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
-## [1.16.0] - 2026-12-21
+## [1.16.0] - 2026-12-22
 
 ### Agregado
 - **Aviso de solicitudes de reserva.** Cuando alguien pide una cita desde la página pública, el dueño y los administradores de la clínica reciben un correo con los datos. El inicio muestra las solicitudes pendientes, y se pueden marcar como atendidas o descartar.
