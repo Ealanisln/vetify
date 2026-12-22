@@ -31,7 +31,15 @@ interface StaffInfo {
 const ADMIN_POSITIONS = ['MANAGER', 'Administrador'];
 
 // Componente separado para la información del usuario que se hidrata después
-function UserSection({ onNavigate, isMobile = false }: { onNavigate?: () => void; isMobile?: boolean }) {
+function UserSection({
+  onNavigate,
+  isMobile = false,
+  hasSession = true,
+}: {
+  onNavigate?: () => void;
+  isMobile?: boolean;
+  hasSession?: boolean;
+}) {
   const [mounted, setMounted] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [tenant, setTenant] = useState<Tenant | null>(null);
@@ -46,6 +54,13 @@ function UserSection({ onNavigate, isMobile = false }: { onNavigate?: () => void
 
   useEffect(() => {
     setMounted(true);
+
+    // Without a session cookie /api/user can only answer 401, which the
+    // browser logs as an error on every anonymous visit
+    if (!hasSession) {
+      setIsLoading(false);
+      return;
+    }
 
     const abortController = new AbortController();
 
@@ -108,7 +123,7 @@ function UserSection({ onNavigate, isMobile = false }: { onNavigate?: () => void
     return () => {
       abortController.abort();
     };
-  }, []);
+  }, [hasSession]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -375,7 +390,15 @@ function UserSection({ onNavigate, isMobile = false }: { onNavigate?: () => void
   );
 }
 
-export default function Nav() {
+interface NavProps {
+  /**
+   * Server-side hint: false when the request has no session cookie, so the
+   * user requests are skipped. Defaults to true (ask the API, as before).
+   */
+  hasSession?: boolean;
+}
+
+export default function Nav({ hasSession = true }: NavProps = {}) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -677,7 +700,7 @@ export default function Nav() {
                 )}
               </div>
 
-              <UserSection />
+              <UserSection hasSession={hasSession} />
             </div>
           </div>
 
@@ -833,7 +856,7 @@ export default function Nav() {
 
               {/* User Section for Mobile */}
               <div className="pb-4">
-                <UserSection onNavigate={closeMobileMenu} isMobile={true} />
+                <UserSection onNavigate={closeMobileMenu} isMobile={true} hasSession={hasSession} />
               </div>
             </div>
           </div>

@@ -20,9 +20,14 @@ interface PricingPageEnhancedProps {
   tenant?: Tenant | null;
   /** Billing currency guessed server-side from geo IP for anonymous viewers. */
   initialBillingCurrency?: string;
+  /**
+   * Server-side hint: false when the request has no session cookie, so the
+   * auth check is skipped. Defaults to true (ask the API, as before).
+   */
+  hasSession?: boolean;
 }
 
-export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingPageEnhancedProps) {
+export function PricingPageEnhanced({ tenant, initialBillingCurrency, hasSession = true }: PricingPageEnhancedProps) {
   const [isYearly, setIsYearly] = useState(false);
   const [showUpgradeInfo, setShowUpgradeInfo] = useState(false);
 
@@ -110,8 +115,9 @@ export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingP
         const fromSettings = urlParams.get('from') === 'settings';
         setShowUpgradeInfo(fromSettings);
 
-        const response = await fetch('/api/auth/me');
-        const authenticated = response.ok;
+        // Sin cookie de sesión /api/auth/me solo puede responder 401, que el
+        // navegador registra como error en cada visita anónima
+        const authenticated = hasSession ? (await fetch('/api/auth/me')).ok : false;
 
         setIsAuthenticated(authenticated);
 
@@ -164,7 +170,7 @@ export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingP
     };
 
     checkAuth();
-  }, [loadSubscriptionData]);
+  }, [loadSubscriptionData, hasSession]);
 
   // Cargar promoción activa desde la API pública
   useEffect(() => {

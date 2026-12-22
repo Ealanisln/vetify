@@ -10,6 +10,7 @@ import type { Viewport } from 'next'
 import { Metadata } from 'next'
 import {AuthProvider} from '../AuthProvider';
 import { ConditionalLayout } from '../components/ConditionalLayout';
+import { getSessionHint } from '@/lib/session-hint';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { UpdatePrompt, InstallPrompt, ConnectionStatus } from '@/components/pwa';
 import {
@@ -70,11 +71,14 @@ export const viewport: Viewport = {
   ],
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  // Lets the public navbar skip the user requests for anonymous visitors
+  const hasSession = await getSessionHint();
+
   // Generate structured data for organization, software application, and website
   const organizationSchema = generateOrganizationSchema('es', {
     socialLinks: [
@@ -101,7 +105,7 @@ export default function RootLayout({
             <Providers>
               {/* Connection status indicator */}
               <ConnectionStatus />
-              <ConditionalLayout>
+              <ConditionalLayout hasSession={hasSession}>
                 {children}
               </ConditionalLayout>
               {/* PWA Notifications */}
