@@ -228,8 +228,12 @@ describe('Location Reports API Logic', () => {
       ) {
         return { status: 403, message: error.message };
       }
-      // Default to 400 for known errors
-      return { status: 400, message: error.message };
+      // Anything else is a server fault: 500 and a message for the user, never
+      // the raw error (#318)
+      return {
+        status: 500,
+        message: 'No se pudo cargar el reporte. Intenta de nuevo en unos minutos.',
+      };
     }
 
     it('should classify access denied as 403', () => {
@@ -242,11 +246,11 @@ describe('Location Reports API Logic', () => {
       expect(classifyError(error).status).toBe(403);
     });
 
-    it('should classify other errors as 400', () => {
-      const error = new Error('Invalid date format');
+    it('should classify other errors as 500 without exposing the message', () => {
+      const error = new Error('Invalid `prisma.appointment.count()` invocation');
       const result = classifyError(error);
-      expect(result.status).toBe(400);
-      expect(result.message).toBe('Invalid date format');
+      expect(result.status).toBe(500);
+      expect(result.message).not.toContain('prisma');
     });
   });
 
