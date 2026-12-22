@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
-import { Button } from '../ui/button';
+import { buttonVariants } from '../ui/button';
 import { 
   HeartIcon,
   UserIcon,
@@ -46,11 +46,8 @@ export async function MedicalHistoryDetail({ tenantId, historyId }: MedicalHisto
         <CardContent className="text-center py-12">
           <ClipboardDocumentListIcon className="h-12 w-12 text-gray-300 dark:text-gray-600 dark:text-gray-400 mx-auto mb-3" />
           <p className="text-gray-500 dark:text-gray-400 mb-4">Historia clínica no encontrada</p>
-          <Link href="/dashboard/medical-history">
-            <Button>
-              <ArrowLeftIcon className="h-4 w-4 mr-2" />
-              Volver a Historia Clínica
-            </Button>
+          <Link href="/dashboard/medical-history" className={buttonVariants()}>
+            <ArrowLeftIcon className="h-4 w-4 mr-2" /> Volver a Historia Clínica
           </Link>
         </CardContent>
       </Card>
@@ -147,21 +144,14 @@ export async function MedicalHistoryDetail({ tenantId, historyId }: MedicalHisto
           
           <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
             <div className="flex flex-wrap gap-3">
-              <Link href={followUpHref}>
-                <Button size="sm">
-                  <CalendarIcon className="h-4 w-4 mr-2" />
-                  Agendar seguimiento
-                </Button>
+              <Link href={followUpHref} className={buttonVariants({ size: 'sm' })}>
+                <CalendarIcon className="h-4 w-4 mr-2" /> Agendar seguimiento
               </Link>
-              <Link href={`/dashboard/pets/${history.pet.id}`}>
-                <Button variant="outline" size="sm">
-                  Ver Perfil de Mascota
-                </Button>
+              <Link href={`/dashboard/pets/${history.pet.id}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                Ver Perfil de Mascota
               </Link>
-              <Link href={`/dashboard/customers/${history.pet.customer.id}`}>
-                <Button variant="outline" size="sm">
-                  Ver Cliente
-                </Button>
+              <Link href={`/dashboard/customers/${history.pet.customer.id}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                Ver Cliente
               </Link>
             </div>
           </div>
@@ -299,18 +289,13 @@ export async function MedicalHistoryDetail({ tenantId, historyId }: MedicalHisto
 
       {/* Acciones */}
       <div className="flex justify-between">
-        <Link href="/dashboard/medical-history">
-          <Button variant="outline">
-            <ArrowLeftIcon className="h-4 w-4 mr-2" />
-            Volver a Historia Clínica
-          </Button>
+        <Link href="/dashboard/medical-history" className={buttonVariants({ variant: 'outline' })}>
+          <ArrowLeftIcon className="h-4 w-4 mr-2" /> Volver a Historia Clínica
         </Link>
         
         <div className="flex gap-3">
-          <Link href={`/dashboard/pets/${history.pet.id}/consultation/new`}>
-            <Button>
-              Nueva Consulta
-            </Button>
+          <Link href={`/dashboard/pets/${history.pet.id}/consultation/new`} className={buttonVariants()}>
+            Nueva Consulta
           </Link>
         </div>
       </div>

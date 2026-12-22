@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { MapPinIcon } from '@heroicons/react/24/solid';
 
 interface Location {
@@ -25,6 +25,7 @@ export default function LocationSelector({
   defaultToPrimary = true,
   className = '',
 }: LocationSelectorProps) {
+  const selectId = useId();
   const [locations, setLocations] = useState<Location[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +95,7 @@ export default function LocationSelector({
 
   return (
     <div className={className}>
-      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+      <label htmlFor={selectId} className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
         Ubicación {required && <span className="text-red-500">*</span>}
       </label>
       <div className="relative">
@@ -102,6 +103,7 @@ export default function LocationSelector({
           <MapPinIcon className="h-5 w-5 text-gray-400" />
         </div>
         <select
+          id={selectId}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required={required}

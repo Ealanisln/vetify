@@ -332,7 +332,7 @@ export function DuplicateCustomersManager() {
                                 <p>🐾 {similar.pets.map(p => p.name).join(', ')}</p>
                               )}
                               {similar.appointments.length > 0 && (
-                                <p>📅 {similar.appointments.length} citas anteriores</p>
+                                <p>📅 {similar.appointments.length === 1 ? '1 cita anterior' : `${similar.appointments.length} citas anteriores`}</p>
                               )}
                             </div>
                           </div>

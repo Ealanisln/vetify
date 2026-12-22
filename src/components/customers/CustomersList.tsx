@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button } from '../ui/button';
+import { Button, buttonVariants } from '../ui/button';
 import {
   MagnifyingGlassIcon,
   EyeIcon,
@@ -159,8 +159,8 @@ export function CustomersList({
               }
             </p>
             {!searchTerm && (
-              <Link href="/dashboard/customers/new">
-                <Button>Agregar Primer Cliente</Button>
+              <Link href="/dashboard/customers/new" className={buttonVariants()}>
+                Agregar Primer Cliente
               </Link>
             )}
           </div>
@@ -245,7 +245,7 @@ export function CustomersList({
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className={`text-sm ${getThemeClasses('text.primary')}`}>
-                          {customer._count?.pets || 0} mascotas
+                          {customer._count?.pets || 0} {customer._count?.pets === 1 ? 'mascota' : 'mascotas'}
                         </div>
                         {customer.pets && customer.pets.length > 0 && (
                           <div className={`text-xs ${getThemeClasses('text.muted')}`}>
@@ -275,20 +275,17 @@ export function CustomersList({
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                         <div className="flex space-x-2 justify-end">
-                          <Link href={`/dashboard/customers/${customer.id}`}>
-                            <Button variant="ghost" size="sm" title="Ver cliente" data-testid="view-customer-button">
-                              <EyeIcon className="h-4 w-4" />
-                            </Button>
+                          <Link href={`/dashboard/customers/${customer.id}`} className={buttonVariants({ variant: 'ghost', size: 'sm' })} title="Ver cliente" aria-label="Ver cliente" data-testid="view-customer-button">
+                            <EyeIcon className="h-4 w-4" />
                           </Link>
-                          <Link href={`/dashboard/customers/${customer.id}?edit=true`}>
-                            <Button variant="ghost" size="sm" title="Editar cliente" data-testid="edit-customer-button">
-                              <PencilIcon className="h-4 w-4" />
-                            </Button>
+                          <Link href={`/dashboard/customers/${customer.id}?edit=true`} className={buttonVariants({ variant: 'ghost', size: 'sm' })} title="Editar cliente" aria-label="Editar cliente" data-testid="edit-customer-button">
+                            <PencilIcon className="h-4 w-4" />
                           </Link>
                           <Button
                             variant="ghost"
                             size="sm"
                             title="Archivar cliente"
+                            aria-label="Archivar cliente"
                             onClick={() => setCustomerToArchive(customer)}
                             className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
                             data-testid="archive-customer-button"
@@ -323,15 +320,11 @@ export function CustomersList({
                         </span>
                       </div>
                       <div className="flex space-x-1">
-                        <Link href={`/dashboard/customers/${customer.id}`}>
-                          <Button variant="ghost" size="sm" title="Ver">
-                            <EyeIcon className="h-4 w-4" />
-                          </Button>
+                        <Link href={`/dashboard/customers/${customer.id}`} className={buttonVariants({ variant: 'ghost', size: 'sm' })} title="Ver" aria-label="Ver cliente">
+                          <EyeIcon className="h-4 w-4" />
                         </Link>
-                        <Link href={`/dashboard/customers/${customer.id}?edit=true`}>
-                          <Button variant="ghost" size="sm" title="Editar">
-                            <PencilIcon className="h-4 w-4" />
-                          </Button>
+                        <Link href={`/dashboard/customers/${customer.id}?edit=true`} className={buttonVariants({ variant: 'ghost', size: 'sm' })} title="Editar" aria-label="Editar cliente">
+                          <PencilIcon className="h-4 w-4" />
                         </Link>
                       </div>
                     </div>
@@ -351,10 +344,10 @@ export function CustomersList({
                       )}
                       <div className="flex justify-between pt-2 border-t border-gray-100 dark:border-gray-700">
                         <span className={getThemeClasses('text.muted')}>
-                          {customer._count?.pets || 0} mascotas
+                          {customer._count?.pets || 0} {customer._count?.pets === 1 ? 'mascota' : 'mascotas'}
                         </span>
                         <span className={getThemeClasses('text.muted')}>
-                          {customer._count?.appointments || 0} citas
+                          {customer._count?.appointments || 0} {customer._count?.appointments === 1 ? 'cita' : 'citas'}
                         </span>
                       </div>
                     </div>

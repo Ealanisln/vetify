@@ -73,6 +73,11 @@ function installFetch() {
           { id: 'svc-1', name: 'Consulta general', type: 'service', price: 500, category: 'CONSULTATION' },
         ]);
       }
+      if (url.includes('type=customers') && url.includes('q=ana')) {
+        return jsonResponse([
+          { id: 'c-1', name: 'Ana López', phone: '5512345678', email: 'ana@test.com', pets: [{ id: 'p-1', name: 'Firulais', species: 'dog', breed: 'Mestizo' }] },
+        ]);
+      }
       return jsonResponse([]);
     }
 
@@ -224,5 +229,64 @@ describe('SalesPageClient: payment method (#303)', () => {
     fireEvent.click(button);
     await waitFor(() => expect(salePosts).toHaveLength(1));
     expect(salePosts[0]).toMatchObject({ paymentMethod: 'CREDIT_CARD' });
+  });
+});
+
+// Refs #309: search results were clickable divs (no role, not focusable) and
+// the cart controls had no accessible name.
+describe('SalesPageClient: accessible search results and cart (#309)', () => {
+  beforeEach(() => {
+    openDrawers = [drawerOpenedToday];
+    drawerRequestFails = false;
+    salePosts = [];
+    installFetch();
+  });
+
+  it('offers each product result as a button that adds it to the cart', async () => {
+    await renderPos();
+    const search = screen.getByRole('textbox', { name: 'Buscar productos o servicios' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'con' } });
+
+    const result = await screen.findByRole('button', { name: /Consulta general/ });
+    expect(result).toHaveAttribute('type', 'button');
+    // A native button is in the tab order and fires click on Enter and Space
+    expect(result.tabIndex).toBe(0);
+    fireEvent.click(result);
+
+    expect(await screen.findByTestId('cart-item')).toHaveTextContent('Consulta general');
+  });
+
+  it('offers each customer result as a button that selects the customer', async () => {
+    await renderPos();
+    const search = screen.getByRole('textbox', { name: 'Buscar cliente' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'ana' } });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Ana López/ }));
+
+    expect(search).toHaveValue('Ana López');
+    expect(screen.queryByRole('button', { name: /Ana López/ })).not.toBeInTheDocument();
+    // The pet selector that appears is tied to its visible label
+    expect(screen.getByLabelText('Mascota (opcional)').tagName).toBe('SELECT');
+  });
+
+  it('names the remove button and the quantity field after the item', async () => {
+    await renderPos();
+    await fillCart();
+
+    expect(screen.getByRole('spinbutton', { name: 'Cantidad de Consulta general' })).toHaveValue(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar Consulta general del carrito' }));
+
+    expect(screen.queryByTestId('cart-item')).not.toBeInTheDocument();
+  });
+
+  it('exposes the general sale toggle state', async () => {
+    await renderPos();
+    const toggle = screen.getByRole('button', { name: /Venta General/ });
+
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
   });
 });
