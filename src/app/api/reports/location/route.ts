@@ -217,11 +217,12 @@ export async function GET(request: NextRequest) {
       if (error.message.includes('No tienes acceso') || error.message.includes('Access denied')) {
         return NextResponse.json({ error: error.message }, { status: 403 });
       }
-      return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    // Anything else is a server fault (usually a failed query). Its message
+    // carries the query, with tenant and location ids, so it stays in the log.
     return NextResponse.json(
-      { error: 'Error interno del servidor' },
+      { error: 'No se pudo cargar el reporte. Intenta de nuevo en unos minutos.' },
       { status: 500 }
     );
   }
