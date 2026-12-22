@@ -10,6 +10,7 @@ import { prisma } from '../../../../lib/prisma';
 import { incrementPromotionRedemptions } from '../../../../lib/promotions/queries';
 import { markConversionConverted } from '../../../../lib/referrals/queries';
 import { notifyReferralConversion, notifyPartnerReferralSuccess } from '../../../../lib/email/referral-notifications';
+import { OWNER_STAFF_QUERY } from '../../../../lib/email/clinic-reply-to';
 import { createLogger } from '../../../../lib/logger';
 import Stripe from 'stripe';
 import { Prisma } from '@prisma/client';
@@ -205,7 +206,13 @@ export async function POST(request: NextRequest) {
       }
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted': {
-        const subscription = event.data.object as Stripe.Subscription;
+        // Sync what Stripe returns to our pinned API version, not the event
+        // object: events sent in 2025-05-28.basil or later carry no
+        // current_period_start/end, which the sync needs. A deleted
+        // subscription is still retrievable, as canceled.
+        const subscription = await stripe.subscriptions.retrieve(
+          (event.data.object as Stripe.Subscription).id
+        );
         elog.info('Processing subscription change', {
           subscriptionId: subscription.id,
           status: subscription.status,
@@ -287,10 +294,7 @@ export async function POST(request: NextRequest) {
               const tenant = await prisma.tenant.findUnique({
                 where: { id: customer.metadata.tenantId },
                 include: {
-                  staff: {
-                    where: { role: 'OWNER' },
-                    take: 1,
-                  },
+                  staff: OWNER_STAFF_QUERY,
                 },
               });
 
@@ -443,10 +447,7 @@ export async function POST(request: NextRequest) {
             const tenant = await prisma.tenant.findUnique({
               where: { id: tenantId },
               include: {
-                staff: {
-                  where: { role: 'OWNER' },
-                  take: 1,
-                },
+                staff: OWNER_STAFF_QUERY,
               },
             });
 

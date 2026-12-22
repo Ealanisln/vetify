@@ -20,7 +20,17 @@ export const CUSTOMER_FACING_TEMPLATES: ReadonlySet<EmailData['template']> = new
 ]);
 
 /** Positions that own or run the clinic (the signup owner is 'Administrador') */
-const OWNER_POSITIONS = ['Administrador', 'MANAGER'];
+export const OWNER_POSITIONS = ['Administrador', 'MANAGER'];
+
+/**
+ * Staff relation filter for the clinic's owner: the oldest active admin with
+ * an email. Staff has no role column; ownership is read from the position.
+ */
+export const OWNER_STAFF_QUERY = {
+  where: { isActive: true, email: { not: null }, position: { in: OWNER_POSITIONS } },
+  orderBy: { createdAt: 'asc' as const },
+  take: 1,
+};
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -38,12 +48,7 @@ export async function getClinicReplyTo(tenantId: string): Promise<string | null>
     where: { id: tenantId },
     select: {
       publicEmail: true,
-      staff: {
-        where: { isActive: true, email: { not: null }, position: { in: OWNER_POSITIONS } },
-        select: { email: true },
-        orderBy: { createdAt: 'asc' },
-        take: 1,
-      },
+      staff: { ...OWNER_STAFF_QUERY, select: { email: true } },
     },
   });
   if (!tenant) return null;
