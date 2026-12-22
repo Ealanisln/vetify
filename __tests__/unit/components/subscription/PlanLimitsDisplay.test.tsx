@@ -59,13 +59,52 @@ describe('PlanLimitsDisplay free-plan badge', () => {
     expect(html).not.toContain('Plan Gratuito');
   });
 
-  it('shows "Plan Gratuito" when the tenant has no active subscription', () => {
+  // #307: an expired paid plan showed "Plan Gratuito" next to "Plan: Plan Profesional".
+  // Vetify has no free plan, so the badge says what actually happened.
+  it('shows "Suscripción vencida" for a paid plan that is no longer active', () => {
     render(
       <PlanLimitsDisplay
-        tenant={createTenant({ subscriptionStatus: 'CANCELED', isTrialPeriod: false, trialEndsAt: null })}
+        tenant={createTenant({
+          subscriptionStatus: 'CANCELED',
+          isTrialPeriod: false,
+          trialEndsAt: null,
+          stripeSubscriptionId: 'sub_123',
+          planName: 'Plan Profesional',
+        })}
       />
     );
 
-    expect(screen.getByText('Plan Gratuito')).toBeInTheDocument();
+    expect(screen.getByText('Plan: Plan Profesional')).toBeInTheDocument();
+    expect(screen.getByText('Suscripción vencida')).toBeInTheDocument();
+    expect(screen.queryByText('Plan Gratuito')).not.toBeInTheDocument();
+  });
+
+  it('shows "Suscripción vencida" for an ACTIVE status whose period ended long ago', () => {
+    render(
+      <PlanLimitsDisplay
+        tenant={createTenant({
+          subscriptionStatus: 'ACTIVE',
+          isTrialPeriod: false,
+          trialEndsAt: null,
+          subscriptionEndsAt: new Date(Date.now() - 40 * DAY_MS),
+          stripeSubscriptionId: 'sub_123',
+          planName: 'Plan Profesional',
+        })}
+      />
+    );
+
+    expect(screen.getByText('Suscripción vencida')).toBeInTheDocument();
+    expect(screen.queryByText('Plan Gratuito')).not.toBeInTheDocument();
+  });
+
+  it('shows "Sin plan activo" when the clinic never had a paid subscription', () => {
+    render(
+      <PlanLimitsDisplay
+        tenant={createTenant({ subscriptionStatus: 'INACTIVE', isTrialPeriod: false, trialEndsAt: null })}
+      />
+    );
+
+    expect(screen.getByText('Sin plan activo')).toBeInTheDocument();
+    expect(screen.queryByText('Plan Gratuito')).not.toBeInTheDocument();
   });
 });

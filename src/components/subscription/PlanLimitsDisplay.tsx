@@ -38,7 +38,12 @@ export function PlanLimitsDisplay({ tenant }: PlanLimitsDisplayProps) {
     subscriptionPlanName: tenant.tenantSubscription?.plan?.name,
   }).label;
 
-  // Valores por defecto para plan gratuito/inactivo
+  // Vetify has no free plan: without access the badge says what happened.
+  // A clinic that had a Stripe subscription let it lapse; any other one never
+  // had a paid plan.
+  const inactiveLabel = tenant.stripeSubscriptionId ? 'Suscripción vencida' : 'Sin plan activo';
+
+  // Valores por defecto para plan inactivo
   const defaultLimits = {
     maxUsers: 1,
     maxPets: 10
@@ -105,8 +110,11 @@ export function PlanLimitsDisplay({ tenant }: PlanLimitsDisplayProps) {
           </p>
         </div>
         {!hasActiveSubscription && (
-          <Badge variant="outline" className="text-xs">
-            Plan Gratuito
+          <Badge
+            variant="outline"
+            className="text-xs border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300"
+          >
+            {inactiveLabel}
           </Badge>
         )}
       </div>
