@@ -4,11 +4,12 @@ A comprehensive, multi-tenant SaaS platform for veterinary practices built with 
 
 ## 🎉 Latest Release
 
-**Current version: v1.16.0 (December 2026).** Production runs at [www.vetify.pro](https://www.vetify.pro).
+**Current version: v1.17.0 (December 2026).** Production runs at [www.vetify.pro](https://www.vetify.pro).
 
 The full history lives in [`CHANGELOG.md`](CHANGELOG.md), on the [Releases](https://github.com/Ealanisln/vetify/releases) page, and in the app at [`/actualizaciones`](https://www.vetify.pro/actualizaciones).
 
 Highlights of 2026:
+- 💵 **Cash in and cash out, safer cash drawer close** (v1.17.0): register cash movements, see the difference before closing, pick the payment method at the point of sale
 - 📅 **Public booking requests** (v1.16.0): the clinic gets an email for each request and reviews pending ones from the dashboard
 - ⏳ **Payment grace period** (v1.16.0): a clinic keeps access for 7 days after a failed subscription charge
 - 🔗 **Webhooks in Settings** (v1.14.0, v1.15.0): Corporativo clinics configure webhooks, see delivery history and rotate secrets
