@@ -13,6 +13,11 @@ export async function GET(request: Request) {
     const tenantId = tenant.id;
     const locationId = searchParams.get('locationId') || undefined;
     const statusFilter = searchParams.get('status') || 'OPEN'; // Default: solo abiertas
+    // Tope opcional (p. ej. status=CLOSED&limit=1 para el último cierre)
+    const limitParam = searchParams.get('limit');
+    const take = limitParam && /^[1-9]\d*$/.test(limitParam)
+      ? Math.min(Number(limitParam), 100)
+      : undefined;
 
     // Buscar todas las cajas (filtradas por status)
     const drawers = await prisma.cashDrawer.findMany({
@@ -32,7 +37,9 @@ export async function GET(request: Request) {
           select: { id: true, name: true }
         }
       },
-      orderBy: { openedAt: 'desc' }
+      // Las cerradas se ordenan por cierre: la primera es el cierre más reciente
+      orderBy: statusFilter === 'CLOSED' ? { closedAt: 'desc' } : { openedAt: 'desc' },
+      ...(take && { take })
     });
 
     // Obtener límites del plan
@@ -42,9 +49,9 @@ export async function GET(request: Request) {
     const serializedDrawers = drawers.map(d => ({
       ...d,
       initialAmount: Number(d.initialAmount),
-      finalAmount: d.finalAmount ? Number(d.finalAmount) : null,
-      expectedAmount: d.expectedAmount ? Number(d.expectedAmount) : null,
-      difference: d.difference ? Number(d.difference) : null
+      finalAmount: d.finalAmount != null ? Number(d.finalAmount) : null,
+      expectedAmount: d.expectedAmount != null ? Number(d.expectedAmount) : null,
+      difference: d.difference != null ? Number(d.difference) : null
     }));
 
     return NextResponse.json({

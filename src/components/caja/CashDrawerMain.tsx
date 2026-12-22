@@ -15,6 +15,15 @@ import { ExclamationTriangleIcon } from '@heroicons/react/24/solid';
 import { useLocation } from '@/components/providers/LocationProvider';
 import { CashDrawerSelector } from './CashDrawerSelector';
 import { getPositionLabel, type StaffPositionType } from '@/lib/staff-positions';
+import { ClosureSummary, DIFFERENCE_TEXT_COLORS } from './ClosureSummary';
+import {
+  CLOSING_DIFFERENCE_LABELS,
+  formatCajaAmount,
+  formatClosingDifference,
+  getClosingDifference,
+  toClosureSummary,
+  type ClosureSummaryData
+} from './closing';
 
 interface CashDrawerMainProps {
   tenantId: string;
@@ -62,6 +71,10 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
   const [finalAmount, setFinalAmount] = useState<string>('');
   const [showOpenForm, setShowOpenForm] = useState(false);
   const [showCloseForm, setShowCloseForm] = useState(false);
+  // Second step of the closing: shown when the count does not match the expected cash
+  const [confirmingDifference, setConfirmingDifference] = useState(false);
+  // Last closing, kept on screen after the drawer is closed
+  const [closureSummary, setClosureSummary] = useState<ClosureSummaryData | null>(null);
 
   // Staff selection for opening drawer
   const [staffList, setStaffList] = useState<Array<{id: string; name: string; position: string}>>([]);
@@ -93,6 +106,16 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
         } else {
           setSelectedDrawerId(null);
           setCurrentDrawer(null);
+
+          // Sin caja abierta: dejar a la vista el resumen del último cierre
+          const closedResponse = await fetch(
+            `/api/caja?tenantId=${tenantId}${locationParam}&status=CLOSED&limit=1`
+          );
+          if (closedResponse.ok) {
+            const closedData = await closedResponse.json();
+            const lastClosure = toClosureSummary(closedData.drawers?.[0]);
+            if (lastClosure) setClosureSummary(lastClosure);
+          }
         }
       }
     } catch (error) {
@@ -102,10 +125,13 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
     }
   }, [tenantId, currentLocation?.id, selectedDrawerId]);
 
-  const fetchTransactionSummary = useCallback(async () => {
+  const fetchTransactionSummary = useCallback(async (drawerId: string | null) => {
     try {
       const locationParam = currentLocation?.id ? `&locationId=${currentLocation.id}` : '';
-      const response = await fetch(`/api/caja/transactions?tenantId=${tenantId}${locationParam}&summary=true`);
+      // Pedir el resumen de la caja seleccionada: con varias cajas abiertas,
+      // el efectivo esperado debe ser el de la caja que se va a cerrar
+      const drawerParam = drawerId ? `&drawerId=${drawerId}` : '';
+      const response = await fetch(`/api/caja/transactions?tenantId=${tenantId}${locationParam}${drawerParam}&summary=true`);
       if (response.ok) {
         const data = await response.json();
         setTransactionSummary(data);
@@ -115,10 +141,18 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
     }
   }, [tenantId, currentLocation?.id]);
 
+  // The summary belongs to one location: drop it when the location changes
+  useEffect(() => {
+    setClosureSummary(null);
+  }, [currentLocation?.id]);
+
   useEffect(() => {
     fetchCurrentDrawer();
-    fetchTransactionSummary();
-  }, [fetchCurrentDrawer, fetchTransactionSummary]);
+  }, [fetchCurrentDrawer]);
+
+  useEffect(() => {
+    fetchTransactionSummary(selectedDrawerId);
+  }, [fetchTransactionSummary, selectedDrawerId]);
 
   // Fetch active staff for drawer opening
   useEffect(() => {
@@ -163,8 +197,8 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
       });
 
       if (response.ok) {
+        setClosureSummary(null);
         await fetchCurrentDrawer();
-        await fetchTransactionSummary();
         setShowOpenForm(false);
         setInitialAmount('1000');
       } else {
@@ -202,9 +236,13 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
       });
 
       if (response.ok) {
+        const closedDrawer = await response.json().catch(() => null);
+        const summary = toClosureSummary(closedDrawer);
+        if (summary) setClosureSummary(summary);
+
         await fetchCurrentDrawer();
-        await fetchTransactionSummary();
         setShowCloseForm(false);
+        setConfirmingDifference(false);
         setFinalAmount('');
       } else {
         throw new Error('Error cerrando caja');
@@ -235,6 +273,32 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
 
   const drawerStatus = currentDrawer?.status || 'CLOSED';
   const isOpen = drawerStatus === 'OPEN';
+
+  // Closing: difference between the cash counted and the cash expected
+  const expectedAtClose =
+    currentDrawer && transactionSummary
+      ? currentDrawer.initialAmount + transactionSummary.totalCash
+      : null;
+  const countedAtClose = finalAmount.trim() === '' ? null : parseFloat(finalAmount);
+  const hasValidCount = countedAtClose !== null && !Number.isNaN(countedAtClose) && countedAtClose >= 0;
+  const closingDifference =
+    expectedAtClose !== null && hasValidCount
+      ? getClosingDifference(expectedAtClose, countedAtClose)
+      : null;
+
+  const cancelCloseForm = () => {
+    setShowCloseForm(false);
+    setConfirmingDifference(false);
+  };
+
+  // A count that matches closes in one step; anything else asks first
+  const requestClose = () => {
+    if (hasValidCount && closingDifference?.kind !== 'exact') {
+      setConfirmingDifference(true);
+      return;
+    }
+    closeDrawer();
+  };
 
   // Check if open drawer is from a previous day
   const drawerOpenedAt = currentDrawer?.openedAt ? new Date(currentDrawer.openedAt) : null;
@@ -324,39 +388,17 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
                 </div>
               </div>
 
-              {currentDrawer.status === 'CLOSED' && (
-                <div className="bg-muted rounded-lg p-4">
-                  <h4 className="font-medium text-foreground mb-2">Resumen de Cierre</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                    <div>
-                      <p className="text-muted-foreground">Efectivo esperado</p>
-                      <p className="font-medium text-foreground">${currentDrawer.expectedAmount?.toLocaleString()}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Efectivo contado</p>
-                      <p className="font-medium text-foreground">${currentDrawer.finalAmount?.toLocaleString()}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Diferencia</p>
-                      <p className={`font-medium ${
-                        (currentDrawer.difference || 0) >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                      }`}>
-                        ${Math.abs(currentDrawer.difference || 0).toLocaleString()}
-                        {(currentDrawer.difference || 0) >= 0 ? ' (sobrante)' : ' (faltante)'}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Cerrada por</p>
-                      <p className="font-medium text-foreground">{currentDrawer.closedBy?.name}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           ) : (
             <div className="text-center py-8">
               <CurrencyDollarIcon className="h-12 w-12 text-muted-foreground/50 mx-auto mb-3" />
               <p className="text-muted-foreground mb-4">No hay caja abierta</p>
+            </div>
+          )}
+
+          {closureSummary && (
+            <div className="mt-4">
+              <ClosureSummary summary={closureSummary} />
             </div>
           )}
         </CardContent>
@@ -457,48 +499,130 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
                   <div className="space-y-4 border border-destructive/50 rounded-lg p-4 bg-card">
                     <h4 className="font-medium text-destructive">Cerrar Caja</h4>
 
-                    {transactionSummary && (
+                    {expectedAtClose !== null ? (
                       <div className="bg-muted rounded p-3 text-sm">
-                        <p className="text-foreground"><strong>Efectivo esperado:</strong> ${(
-                          currentDrawer!.initialAmount +
-                          transactionSummary.totalCash
-                        ).toLocaleString()}</p>
-                        <p className="text-muted-foreground">
-                          (Inicial: ${currentDrawer!.initialAmount.toLocaleString()} +
-                          Ventas en efectivo: ${transactionSummary.totalCash.toLocaleString()})
+                        <p className="text-foreground">
+                          <strong>Efectivo esperado:</strong> {formatCajaAmount(expectedAtClose)}
                         </p>
+                        <p className="text-muted-foreground">
+                          (Inicial: {formatCajaAmount(currentDrawer!.initialAmount)} +
+                          Ventas en efectivo: {formatCajaAmount(transactionSummary!.totalCash)})
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="bg-muted rounded p-3 text-sm text-muted-foreground">
+                        No se pudo calcular el efectivo esperado. La diferencia se mostrará al cerrar.
                       </div>
                     )}
 
                     <div>
-                      <label className="form-label">
+                      <label className="form-label" htmlFor="caja-final-amount">
                         Efectivo contado en caja
                       </label>
                       <input
+                        id="caja-final-amount"
                         type="number"
+                        min="0"
+                        step="0.01"
                         value={finalAmount}
-                        onChange={(e) => setFinalAmount(e.target.value)}
+                        onChange={(e) => {
+                          setFinalAmount(e.target.value);
+                          setConfirmingDifference(false);
+                        }}
                         placeholder="0.00"
                         className="form-input"
                       />
                     </div>
-                    <div className="flex gap-2">
-                      <Button 
-                        onClick={closeDrawer} 
-                        disabled={isClosing}
-                        variant="destructive"
-                        className="flex-1"
+
+                    {closingDifference && (
+                      <div
+                        className="flex items-center justify-between rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 text-sm"
+                        data-testid="closing-difference"
+                        aria-live="polite"
                       >
-                        {isClosing ? 'Cerrando...' : 'Confirmar Cierre'}
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        onClick={() => setShowCloseForm(false)}
-                        className="flex-1"
+                        <span className="text-muted-foreground">Diferencia</span>
+                        <span className={`font-semibold ${DIFFERENCE_TEXT_COLORS[closingDifference.kind]}`}>
+                          {formatClosingDifference(closingDifference)}
+                        </span>
+                      </div>
+                    )}
+
+                    {confirmingDifference ? (
+                      <div
+                        role="alert"
+                        className="space-y-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-3"
+                        data-testid="closing-confirmation"
                       >
-                        Cancelar
-                      </Button>
-                    </div>
+                        <div className="flex items-start gap-2">
+                          <ExclamationTriangleIcon className="h-5 w-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                          <div className="text-sm">
+                            {closingDifference ? (
+                              <>
+                                <p className="font-medium text-amber-800 dark:text-amber-200">
+                                  Hay un {CLOSING_DIFFERENCE_LABELS[closingDifference.kind].toLowerCase()} de{' '}
+                                  {formatCajaAmount(closingDifference.amount)}
+                                </p>
+                                <p className="text-amber-700 dark:text-amber-300">
+                                  Esperado: {formatCajaAmount(expectedAtClose!)} · Contado:{' '}
+                                  {formatCajaAmount(countedAtClose!)}. Revisa el conteo antes de cerrar:
+                                  después del cierre ya no se puede corregir.
+                                </p>
+                              </>
+                            ) : (
+                              <>
+                                <p className="font-medium text-amber-800 dark:text-amber-200">
+                                  No se pudo comparar contra el efectivo esperado
+                                </p>
+                                <p className="text-amber-700 dark:text-amber-300">
+                                  Contado: {formatCajaAmount(countedAtClose!)}. Revisa el conteo antes de
+                                  cerrar: después del cierre ya no se puede corregir.
+                                </p>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            onClick={closeDrawer}
+                            disabled={isClosing}
+                            variant="destructive"
+                            className="flex-1"
+                          >
+                            {isClosing
+                              ? 'Cerrando...'
+                              : closingDifference
+                                ? `Cerrar con ${CLOSING_DIFFERENCE_LABELS[closingDifference.kind].toLowerCase()}`
+                                : 'Cerrar de todos modos'}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            onClick={() => setConfirmingDifference(false)}
+                            disabled={isClosing}
+                            className="flex-1"
+                          >
+                            Corregir conteo
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <Button
+                          onClick={requestClose}
+                          disabled={isClosing}
+                          variant="destructive"
+                          className="flex-1"
+                        >
+                          {isClosing ? 'Cerrando...' : 'Confirmar Cierre'}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={cancelCloseForm}
+                          className="flex-1"
+                        >
+                          Cancelar
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </>

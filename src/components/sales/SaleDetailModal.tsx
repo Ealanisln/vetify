@@ -7,6 +7,7 @@ import { es } from 'date-fns/locale';
 import { formatTaxRateLabel, calculateTaxBreakdown } from '@/lib/tax-utils';
 import { DEFAULT_CURRENCY, formatMoney, type FormatMoneyOptions } from '@/lib/currency';
 import { mapSpeciesToSpanish } from '@/lib/utils/pet-enum-mapping';
+import { PAYMENT_METHOD_LABELS } from './payment-methods';
 
 interface SaleDetailModalProps {
   saleId: string | null;
@@ -90,13 +91,6 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   REFUNDED: { label: 'Reembolsado', color: 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400' }
 };
 
-const PAYMENT_METHOD_LABELS: Record<string, string> = {
-  CASH: 'Efectivo',
-  CREDIT_CARD: 'Tarjeta de Crédito',
-  DEBIT_CARD: 'Tarjeta de Débito',
-  TRANSFER: 'Transferencia',
-  OTHER: 'Otro'
-};
 
 const CATEGORY_LABELS: Record<string, string> = {
   // Categorías de inventario
