@@ -9,43 +9,13 @@ import { useState, useRef, useEffect, Fragment } from 'react';
 import { useLocation } from '@/components/providers/LocationProvider';
 import { Menu, Transition } from '@headlessui/react';
 import { cn } from '@/lib/utils';
+import { getPageTitle } from './page-titles';
 
 interface DashboardHeaderProps {
   user: UserWithTenant;
   tenant: TenantWithPlan;
   onMenuClick: () => void;
 }
-
-// Mapeo de rutas a títulos
-const getPageTitle = (pathname: string): string => {
-  const routes: Record<string, string> = {
-    '/dashboard': 'Dashboard',
-    '/dashboard/customers': 'Clientes',
-    '/dashboard/pets': 'Mascotas',
-    '/dashboard/staff': 'Personal',
-    '/dashboard/sales': 'Punto de Venta',
-    '/dashboard/caja': 'Caja',
-    '/dashboard/inventory': 'Inventario',
-    '/dashboard/medical-history': 'Historia Clínica',
-    '/dashboard/appointments': 'Citas',
-    '/dashboard/reports': 'Reportes',
-    '/dashboard/settings': 'Configuración',
-  };
-
-  // Buscar coincidencia exacta primero
-  if (routes[pathname]) {
-    return routes[pathname];
-  }
-
-  // Buscar coincidencia parcial para rutas anidadas
-  for (const [route, title] of Object.entries(routes)) {
-    if (pathname.startsWith(route) && route !== '/dashboard') {
-      return title;
-    }
-  }
-
-  return 'Dashboard';
-};
 
 export function DashboardHeader({ user, tenant, onMenuClick }: DashboardHeaderProps) {
   const { mounted, theme: resolvedTheme } = useThemeAware();
