@@ -88,7 +88,7 @@ describe('GET /api/caja/stats (#312)', () => {
 
 describe('GET /api/caja/transactions?summary=true (#312)', () => {
   it('sums card payments and sales of the clinic day, not of the UTC day', async () => {
-    prismaMock.cashTransaction.aggregate.mockResolvedValue({ _sum: { amount: 430 }, _count: { id: 3 } } as any);
+    prismaMock.cashTransaction.groupBy.mockResolvedValue([{ type: 'SALE_CASH', _sum: { amount: 430 } }] as any);
     prismaMock.salePayment.aggregate.mockResolvedValue({ _sum: { amount: 900 } } as any);
     prismaMock.sale.aggregate.mockResolvedValue({ _sum: { total: 1330 }, _count: { id: 5 } } as any);
 
@@ -97,7 +97,7 @@ describe('GET /api/caja/transactions?summary=true (#312)', () => {
     } as Request);
     const body = await response.json();
 
-    expect(body).toEqual({ totalSales: 1330, totalCash: 430, totalCard: 900, transactionCount: 5 });
+    expect(body).toMatchObject({ totalSales: 1330, totalCash: 430, totalCard: 900, transactionCount: 5 });
 
     const cardWhere = (prismaMock.salePayment.aggregate.mock.calls[0][0] as any).where;
     expect(cardWhere.paymentDate).toEqual({ gte: CLINIC_DAY_START, lte: CLINIC_DAY_END });

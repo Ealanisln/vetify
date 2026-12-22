@@ -17,6 +17,10 @@ jest.mock('@/lib/plan-limits', () => ({
   checkCashRegisterLimit: jest.fn(),
 }));
 
+jest.mock('@/lib/tenant-timezone', () => ({
+  getTenantTimeZone: jest.fn().mockResolvedValue('America/Mexico_City'),
+}));
+
 import { GET } from '@/app/api/caja/route';
 import { requireAuth } from '@/lib/auth';
 import { checkCashRegisterLimit } from '@/lib/plan-limits';
@@ -98,5 +102,53 @@ describe('GET /api/caja', () => {
     await GET(getRequest('?status=ALL&limit=5000'));
 
     expect(prismaMock.cashDrawer.findMany.mock.calls[0][0].take).toBe(100);
+  });
+});
+
+// Refs #317: "Cajas del Día" listed every drawer the clinic ever had.
+describe('GET /api/caja?scope=today', () => {
+  beforeEach(() => {
+    (requireAuth as jest.Mock).mockResolvedValue({ tenant: { id: 'tenant-1' }, user: { id: 'u1' } });
+    (checkCashRegisterLimit as jest.Mock).mockResolvedValue({ limit: 1, current: 0, remaining: 1, canAdd: true });
+    prismaMock.cashDrawer.findMany.mockResolvedValue([] as never);
+    // 19:30 of Dec 21 in Mexico City; the UTC day is already Dec 22
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }).setSystemTime(new Date('2026-12-22T01:30:00.000Z'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('keeps the open drawers and the ones opened or closed in the clinic day', async () => {
+    await GET(getRequest('?status=ALL&scope=today'));
+
+    const clinicDay = {
+      gte: new Date('2026-12-21T06:00:00.000Z'),
+      lte: new Date('2026-12-22T05:59:59.999Z'),
+    };
+    const args = prismaMock.cashDrawer.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({
+      tenantId: 'tenant-1',
+      OR: [{ status: 'OPEN' }, { openedAt: clinicDay }, { closedAt: clinicDay }],
+    });
+  });
+
+  it('combines the day with the location and the status', async () => {
+    await GET(getRequest('?status=CLOSED&scope=today&locationId=location-1'));
+
+    const args = prismaMock.cashDrawer.findMany.mock.calls[0][0];
+    expect(args.where).toMatchObject({
+      tenantId: 'tenant-1',
+      locationId: 'location-1',
+      status: 'CLOSED',
+      OR: expect.any(Array),
+    });
+  });
+
+  it('does not filter by day without the scope', async () => {
+    await GET(getRequest('?status=ALL'));
+
+    const args = prismaMock.cashDrawer.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ tenantId: 'tenant-1' });
   });
 });

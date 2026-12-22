@@ -2,6 +2,7 @@
 
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { useCurrencyCode } from '@/components/providers/CurrencyProvider';
 import {
   formatCajaAmount,
   formatClosingDifference,
@@ -21,6 +22,7 @@ interface ClosureSummaryProps {
 
 export function ClosureSummary({ summary }: ClosureSummaryProps) {
   const { difference } = summary;
+  const currencyCode = useCurrencyCode();
 
   return (
     <div
@@ -38,16 +40,16 @@ export function ClosureSummary({ summary }: ClosureSummaryProps) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
         <div>
           <p className="text-muted-foreground">Efectivo esperado</p>
-          <p className="font-medium text-foreground">{formatCajaAmount(summary.expectedAmount)}</p>
+          <p className="font-medium text-foreground">{formatCajaAmount(summary.expectedAmount, currencyCode)}</p>
         </div>
         <div>
           <p className="text-muted-foreground">Efectivo contado</p>
-          <p className="font-medium text-foreground">{formatCajaAmount(summary.finalAmount)}</p>
+          <p className="font-medium text-foreground">{formatCajaAmount(summary.finalAmount, currencyCode)}</p>
         </div>
         <div>
           <p className="text-muted-foreground">Diferencia</p>
           <p className={`font-medium ${DIFFERENCE_TEXT_COLORS[difference.kind]}`}>
-            {formatClosingDifference(difference)}
+            {formatClosingDifference(difference, currencyCode)}
           </p>
         </div>
         <div>

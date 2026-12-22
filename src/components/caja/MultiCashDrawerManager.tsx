@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -14,9 +15,14 @@ import {
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useLocation } from '@/components/providers/LocationProvider';
+import { useCurrencyCode } from '@/components/providers/CurrencyProvider';
 import { useRouter } from 'next/navigation';
 import { DIFFERENCE_TEXT_COLORS } from './ClosureSummary';
-import { formatClosingDifference, getClosingDifference } from './closing';
+import {
+  formatCajaAmount as formatAmount,
+  formatClosingDifference as formatDifference,
+  getClosingDifference
+} from './closing';
 
 interface CashDrawer {
   id: string;
@@ -29,8 +35,11 @@ interface CashDrawer {
   difference?: number | null;
   openedBy: { id: string; name: string };
   closedBy?: { id: string; name: string };
-  location?: { id: string; name: string };
+  location?: { id: string; name: string } | null;
 }
+
+const ALREADY_OPEN_MESSAGE =
+  'Ya hay una caja abierta en esta ubicación. Ciérrala antes de abrir otra.';
 
 interface PlanLimits {
   limit: number;
@@ -47,6 +56,10 @@ interface MultiCashDrawerManagerProps {
 export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCashDrawerManagerProps) {
   const { currentLocation } = useLocation();
   const router = useRouter();
+  const currencyCode = useCurrencyCode();
+  const formatCajaAmount = (value: number) => formatAmount(value, currencyCode);
+  const formatClosingDifference = (difference: Parameters<typeof formatDifference>[0]) =>
+    formatDifference(difference, currencyCode);
   const [drawers, setDrawers] = useState<CashDrawer[]>([]);
   const [planLimits, setPlanLimits] = useState<PlanLimits | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,7 +71,7 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
   const fetchDrawers = useCallback(async () => {
     try {
       const locationParam = currentLocation?.id ? `&locationId=${currentLocation.id}` : '';
-      const response = await fetch(`/api/caja?tenantId=${tenantId}${locationParam}&status=ALL`);
+      const response = await fetch(`/api/caja?tenantId=${tenantId}${locationParam}&status=ALL&scope=today`);
       if (response.ok) {
         const data = await response.json();
         setDrawers(data.drawers || []);
@@ -85,7 +98,7 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
 
   const openDrawer = async () => {
     if (!initialAmount || parseFloat(initialAmount) < 0) {
-      alert('Ingresa un monto inicial válido');
+      toast.error('Ingresa un monto inicial válido');
       return;
     }
 
@@ -108,12 +121,14 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
       } else if (response.status === 402) {
         router.push('/precios?source=caja_limit');
       } else {
-        const error = await response.json();
-        alert(error.error || 'Error abriendo caja');
+        const error = await response.json().catch(() => null);
+        toast.error(error?.error || 'No se pudo abrir la caja. Intenta de nuevo.');
+        // La lista puede estar desactualizada (p. ej. otra persona abrió una caja)
+        await fetchDrawers();
       }
     } catch (error) {
       console.error('Error:', error);
-      alert('Error abriendo la caja');
+      toast.error('No se pudo abrir la caja. Revisa tu conexión e intenta de nuevo.');
     } finally {
       setIsOpening(false);
     }
@@ -122,10 +137,23 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
   const openCount = drawers.filter((d) => d.status === 'OPEN').length;
   const closedCount = drawers.filter((d) => d.status === 'CLOSED').length;
 
+  // El servidor acepta una sola caja abierta por ubicación (sin ubicación
+  // cuenta como un grupo): con una abierta aquí, "Nueva Caja" no procede.
+  const hasOpenDrawerHere = drawers.some(
+    (d) =>
+      d.status === 'OPEN' &&
+      (currentLocation?.id ? d.location?.id === currentLocation.id : !d.location)
+  );
+  const newDrawerBlockedReason = !canOperate
+    ? 'No tienes permisos para operar cajas'
+    : hasOpenDrawerHere
+      ? ALREADY_OPEN_MESSAGE
+      : undefined;
+
   return (
     <div className="space-y-6">
       {/* Header con botón Nueva Caja */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold text-foreground">Gestión de Cajas</h2>
           <p className="text-sm text-muted-foreground">
@@ -141,8 +169,9 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
           )}
           <Button
             onClick={handleOpenNewDrawer}
-            disabled={!canOperate}
-            title={!canOperate ? 'No tienes permisos para operar cajas' : undefined}
+            disabled={!!newDrawerBlockedReason}
+            title={newDrawerBlockedReason}
+            aria-describedby={hasOpenDrawerHere ? 'new-drawer-blocked' : undefined}
           >
             <PlusIcon className="h-4 w-4 mr-2" />
             Nueva Caja
@@ -150,8 +179,14 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
         </div>
       </div>
 
+      {hasOpenDrawerHere && (
+        <p id="new-drawer-blocked" className="text-sm text-muted-foreground">
+          {ALREADY_OPEN_MESSAGE}
+        </p>
+      )}
+
       {/* Formulario para abrir caja */}
-      {showOpenForm && (
+      {showOpenForm && !hasOpenDrawerHere && (
         <Card className="border-primary/50">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
@@ -164,9 +199,14 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
           <CardContent>
             <div className="space-y-4">
               <div>
-                <label className="form-label">Monto inicial en efectivo</label>
+                <label className="form-label" htmlFor="new-drawer-initial-amount">
+                  Monto inicial en efectivo
+                </label>
                 <input
+                  id="new-drawer-initial-amount"
                   type="number"
+                  min="0"
+                  step="0.01"
                   value={initialAmount}
                   onChange={(e) => setInitialAmount(e.target.value)}
                   placeholder="1000.00"
@@ -251,7 +291,7 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
                   <div className="flex items-center gap-4">
                     <div className="text-right">
                       <p className="font-medium text-foreground">
-                        ${drawer.initialAmount.toLocaleString()}
+                        {formatCajaAmount(drawer.initialAmount)}
                       </p>
                       {drawer.status === 'CLOSED' && drawer.difference != null && (
                         <p
@@ -311,7 +351,7 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
                 <div>
                   <p className="text-sm text-muted-foreground">Monto inicial</p>
                   <p className="font-medium text-green-600 dark:text-green-400">
-                    ${selectedDrawer.initialAmount.toLocaleString()}
+                    {formatCajaAmount(selectedDrawer.initialAmount)}
                   </p>
                 </div>
                 {selectedDrawer.status === 'CLOSED' && (
@@ -330,13 +370,13 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
                     <div>
                       <p className="text-sm text-muted-foreground">Monto esperado</p>
                       <p className="font-medium">
-                        ${selectedDrawer.expectedAmount?.toLocaleString() || '0'}
+                        {formatCajaAmount(selectedDrawer.expectedAmount ?? 0)}
                       </p>
                     </div>
                     <div>
                       <p className="text-sm text-muted-foreground">Monto final</p>
                       <p className="font-medium">
-                        ${selectedDrawer.finalAmount?.toLocaleString() || '0'}
+                        {formatCajaAmount(selectedDrawer.finalAmount ?? 0)}
                       </p>
                     </div>
                     <div className="col-span-2">
