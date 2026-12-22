@@ -22,7 +22,8 @@ export function generateMetadata(
   const siteName = getLocalizedContent(SITE_METADATA.siteName, lang);
 
   // Build full title with site name
-  const fullTitle = config.title
+  // The home page uses the site name as its title; do not repeat it
+  const fullTitle = config.title && config.title !== siteName
     ? `${config.title} | ${siteName}`
     : siteName;
 

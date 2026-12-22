@@ -27,7 +27,7 @@ export async function generateMetadata({
 
   if (!tenant || !tenant.publicPageEnabled) {
     return {
-      title: 'Clínica no encontrada',
+      title: 'Página no encontrada | Vetify',
       description: 'La clínica veterinaria que buscas no está disponible.',
     };
   }
