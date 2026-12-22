@@ -14,19 +14,13 @@ import type { PricingPlan, APIPlan, SubscriptionData } from './types';
 import type { DowngradeValidation } from '../../lib/downgrade-validation';
 import { trackViewContent } from '@/lib/analytics/meta-events';
 import { resolveCurrentPlanKey } from '@/lib/pricing/current-plan';
+import { resolveLocalPlanId, resolvePlanFeatures } from '@/lib/pricing/api-plan';
 
 interface PricingPageEnhancedProps {
   tenant?: Tenant | null;
   /** Billing currency guessed server-side from geo IP for anonymous viewers. */
   initialBillingCurrency?: string;
 }
-
-// Mapeo de IDs de Stripe a IDs locales para compatibilidad
-const STRIPE_TO_LOCAL_ID_MAP: Record<string, string> = {
-  'prod_TGDXKD2ksDenYm': 'basico',
-  'prod_TGDXLJxNFGsF9X': 'profesional',
-  'prod_TGDXxUkqhta3cp': 'corporativo'
-};
 
 export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingPageEnhancedProps) {
   const [isYearly, setIsYearly] = useState(false);
@@ -266,14 +260,12 @@ export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingP
         }
 
         const transformedPlans: PricingPlan[] = data.plans.map((plan: APIPlan) => {
-          const localId = STRIPE_TO_LOCAL_ID_MAP[plan.id] || plan.id.toLowerCase();
-          
-          // Obtener features de la configuración local si Stripe no las proporciona
-          const localPlanKey = localId.toUpperCase() as keyof typeof COMPLETE_PLANS;
-          const localPlan = COMPLETE_PLANS[localPlanKey];
-          const planFeatures = plan.features && plan.features.length > 0 
-            ? plan.features 
-            : (localPlan ? localPlan.features.map(f => f.name) : []);
+          // El plan se identifica por el planKey que resuelve la API: los IDs
+          // de producto de Stripe cambian entre test y live
+          const localId = resolveLocalPlanId(plan);
+
+          // Features de la configuración local si Stripe no las proporciona
+          const planFeatures = resolvePlanFeatures(plan);
 
           return {
             id: localId,

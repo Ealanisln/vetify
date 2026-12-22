@@ -24,6 +24,8 @@ export interface PricingPlan {
 
 export interface APIPlan {
   id: string;
+  /** BASICO | PROFESIONAL, resolved server-side from the Stripe product id */
+  planKey?: string;
   name: string;
   description?: string;
   features?: string[];

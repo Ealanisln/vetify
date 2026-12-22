@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStripePrices, getStripeProducts, getStripeProductIds } from '../../../lib/payments/stripe';
+import { getLocalPlanFeatureNames } from '../../../lib/pricing/api-plan';
 
 export async function GET() {
   try {
@@ -9,9 +10,23 @@ export async function GET() {
       getStripePrices()
     ]);
 
+    // Resolved at runtime so the IDs match the Stripe mode the current key targets.
+    // Hardcoding them pinned this filter to test mode, which returned zero plans in live.
+    const productIds = getStripeProductIds();
+    const planKeyByProductId: Record<string, 'BASICO' | 'PROFESIONAL'> = {
+      [productIds.BASICO]: 'BASICO',
+      [productIds.PROFESIONAL]: 'PROFESIONAL',
+    };
+
     // Group prices by product
     const pricingData = products.map(product => {
       const productPrices = prices.filter(price => price.productId === product.id);
+      const planKey = planKeyByProductId[product.id];
+      // Stripe only has features when the product carries a `features` metadata
+      // entry; the live products do not, so fall back to the local list.
+      const features = product.features && product.features.length > 0
+        ? product.features
+        : (planKey ? getLocalPlanFeatureNames(planKey) : []);
       
       // Separate monthly and yearly prices
       const monthlyPrice = productPrices.find(p => p.interval === 'month');
@@ -19,9 +34,10 @@ export async function GET() {
 
       return {
         id: product.id,
+        planKey,
         name: product.name,
         description: product.description,
-        features: product.features,
+        features,
         metadata: 'metadata' in product ? (product as {metadata?: Record<string, string>}).metadata : undefined, // Agregamos metadata para filtros
         prices: {
           monthly: monthlyPrice ? {
@@ -44,9 +60,6 @@ export async function GET() {
 
     // Filter only the correct Vetify products (basico, profesional)
     // Corporativo se maneja por separado en el frontend como cotización.
-    // Resolved at runtime so the IDs match the Stripe mode the current key targets.
-    // Hardcoding them pinned this filter to test mode, which returned zero plans in live.
-    const productIds = getStripeProductIds();
     const VALID_PRODUCT_IDS = [productIds.BASICO, productIds.PROFESIONAL];
 
     const activePlans = pricingData
