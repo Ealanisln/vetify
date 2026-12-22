@@ -434,4 +434,64 @@ describe('InstallPrompt', () => {
       expect(container.firstChild).toBeNull();
     });
   });
+
+  // #307: the prompt sat centred over the form on Nuevo Cliente (covering
+  // Notas and Mascotas).
+  describe('Does not cover content (#307)', () => {
+    const installable = {
+      isInstallable: true,
+      isIOS: false,
+      isStandalone: false,
+      isDismissed: false,
+      promptInstall: mockPromptInstall,
+      dismiss: mockDismiss,
+    };
+
+    it.each([
+      '/dashboard/customers/new',
+      '/dashboard/pets/new',
+      '/dashboard/appointments/new',
+      '/dashboard/customers/abc123/edit',
+      '/dashboard/pets/abc123/consultation/new',
+    ])('stays hidden on the form screen %s', async (pathname) => {
+      mockUsePathname.mockReturnValue(pathname);
+      mockUsePWAInstall.mockReturnValue(installable);
+
+      const { container } = render(<InstallPrompt />);
+
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+
+      expect(container.firstChild).toBeNull();
+    });
+
+    it('hides at once when the user opens a form with the prompt already on screen', async () => {
+      mockUsePathname.mockReturnValue('/dashboard/customers');
+      mockUsePWAInstall.mockReturnValue(installable);
+
+      const { container, rerender } = render(<InstallPrompt />);
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+      expect(screen.getByText('Instalar Vetify')).toBeInTheDocument();
+
+      mockUsePathname.mockReturnValue('/dashboard/customers/new');
+      rerender(<InstallPrompt />);
+
+      expect(container.firstChild).toBeNull();
+    });
+
+    it('still shows on list screens', async () => {
+      mockUsePathname.mockReturnValue('/dashboard/customers');
+      mockUsePWAInstall.mockReturnValue(installable);
+
+      render(<InstallPrompt />);
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+
+      expect(screen.getByText('Instalar Vetify')).toBeInTheDocument();
+    });
+  });
 });
