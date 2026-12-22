@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { prismaMock } from '../../mocks/prisma';
-import { createSale } from '@/lib/sales';
+import { createSale, getSalesStats, SaleValidationError } from '@/lib/sales';
 import type { SaleFormData } from '@/types';
 
 jest.mock('@/lib/webhooks', () => ({
@@ -203,6 +203,109 @@ describe('createSale', () => {
       expect(prismaMock.sale.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ staffId: 'staff-9' }),
       });
+    });
+  });
+
+  describe('open drawer across the UTC day change (#312)', () => {
+    it('accepts a cash sale at 18:05 Mexico time on a drawer opened at 09:00', async () => {
+      // 2026-12-22T00:05Z is 18:05 of Dec 21 in Mexico City: the UTC day already changed.
+      jest.useFakeTimers({ now: new Date('2026-12-22T00:05:00.000Z'), advanceTimers: true });
+      setupDatabase({ drawers: [openDrawer({ openedAt: new Date('2026-12-21T15:00:00.000Z') })] });
+
+      await expect(createSale(TENANT_ID, USER_ID, saleInput())).resolves.toBeDefined();
+
+      expect(prismaMock.cashTransaction.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ drawerId: 'drawer-1' }),
+      });
+    });
+
+    it('accepts a cash sale on a drawer that has been open for several days', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-22T17:00:00.000Z'), advanceTimers: true });
+      setupDatabase({ drawers: [openDrawer({ openedAt: new Date('2026-12-18T15:00:00.000Z') })] });
+
+      await expect(createSale(TENANT_ID, USER_ID, saleInput())).resolves.toBeDefined();
+    });
+
+    it('links the shift of a drawer opened on a previous UTC day', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-22T00:05:00.000Z'), advanceTimers: true });
+      setupDatabase({
+        drawers: [openDrawer({ openedAt: new Date('2026-12-21T15:00:00.000Z') })],
+        shifts: [
+          { id: 'shift-1', tenantId: TENANT_ID, drawerId: 'drawer-1', cashierId: 'staff-9', status: 'ACTIVE' },
+        ],
+      });
+
+      await createSale(TENANT_ID, USER_ID, saleInput());
+
+      expect(prismaMock.sale.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ staffId: 'staff-9' }),
+      });
+    });
+
+    it('looks up the open drawer without a date window', async () => {
+      setupDatabase();
+
+      await createSale(TENANT_ID, USER_ID, saleInput());
+
+      expect((prismaMock.cashDrawer.findFirst.mock.calls[0][0] as any).where).toEqual({
+        tenantId: TENANT_ID,
+        locationId: LOCATION_ID,
+        status: 'OPEN',
+      });
+    });
+
+    it('still rejects a cash sale when no drawer is open, before writing anything', async () => {
+      setupDatabase({ drawers: [openDrawer({ status: 'CLOSED' })] });
+
+      const attempt = createSale(TENANT_ID, USER_ID, saleInput());
+
+      await expect(attempt).rejects.toBeInstanceOf(SaleValidationError);
+      await expect(attempt).rejects.toMatchObject({
+        code: 'NO_OPEN_DRAWER',
+        message: expect.stringContaining('caja abierta'),
+      });
+      expect(prismaMock.sale.create).not.toHaveBeenCalled();
+      expect(prismaMock.inventoryItem.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('numbers the sale with the clinic date, not the UTC date', async () => {
+      // 19:55 of Dec 21 in Mexico City.
+      jest.useFakeTimers({ now: new Date('2026-12-22T01:55:07.123Z'), advanceTimers: true });
+      setupDatabase();
+
+      await createSale(TENANT_ID, USER_ID, saleInput());
+
+      expect(prismaMock.sale.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ saleNumber: '20261221-195507123' }),
+      });
+    });
+  });
+});
+
+describe('getSalesStats (#312)', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('uses the clinic day and month instead of the UTC ones', async () => {
+    // 19:00 of Dec 31 in Mexico City; in UTC it is already Jan 1.
+    jest.useFakeTimers({ now: new Date('2027-01-01T01:00:00.000Z'), advanceTimers: true });
+    prismaMock.tenant.findUnique.mockResolvedValue({
+      countryCode: 'MX',
+      tenantSettings: { timezone: 'UTC' },
+    } as any);
+    prismaMock.sale.aggregate.mockResolvedValue({ _sum: { total: null }, _count: 0 } as any);
+
+    await getSalesStats(TENANT_ID);
+
+    const [today, month] = prismaMock.sale.aggregate.mock.calls.map((call) => (call[0] as any).where.createdAt);
+    expect(today).toEqual({
+      gte: new Date('2026-12-31T06:00:00.000Z'),
+      lt: new Date('2027-01-01T06:00:00.000Z'),
+    });
+    expect(month).toEqual({
+      gte: new Date('2026-12-01T06:00:00.000Z'),
+      lt: new Date('2027-01-01T06:00:00.000Z'),
     });
   });
 });

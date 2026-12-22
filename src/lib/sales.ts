@@ -1,6 +1,9 @@
 import { prisma } from './prisma';
 import { SaleFormData, SaleWithDetails, CustomerSearchResult, ProductSearchResult } from '@/types';
 import { triggerWebhookEvent } from './webhooks';
+import { formatInTimeZone } from 'date-fns-tz';
+import { clinicDayRange, clinicToday } from './clinic-timezone';
+import { getTenantTimeZone } from './tenant-timezone';
 
 export type SaleValidationCode = 'NO_OPEN_DRAWER';
 
@@ -161,35 +164,16 @@ export async function searchProducts(
 export const searchProductsAndServices = searchProducts;
 
 /**
- * Generar número de venta único (para uso fuera de transacciones)
+ * Generar número de venta único.
+ * Formato: YYYYMMDD-HHMMSSmmm con la fecha y hora de la clínica (el servidor
+ * corre en UTC y de noche el folio saldría con la fecha del día siguiente).
  */
 export async function generateSaleNumber(tenantId: string): Promise<string> {
-  return generateSaleNumberWithClient(prisma, tenantId);
+  return formatSaleNumber(new Date(), await getTenantTimeZone(tenantId));
 }
 
-/**
- * Generar número de venta único (para uso dentro de transacciones)
- * Usa timestamp + random para garantizar unicidad
- * @param _client - Cliente Prisma (reservado para futuras consultas de secuencia)
- * @param _tenantId - ID del tenant (reservado para secuencias por tenant)
- */
-async function generateSaleNumberWithClient(
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _client: typeof prisma | Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _tenantId: string
-): Promise<string> {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const seconds = String(now.getSeconds()).padStart(2, '0');
-  const ms = String(now.getMilliseconds()).padStart(3, '0');
-
-  // Formato: YYYYMMDD-HHMMSSmmm (totalmente único basado en timestamp)
-  return `${year}${month}${day}-${hours}${minutes}${seconds}${ms}`;
+function formatSaleNumber(instant: Date, timeZone: string): string {
+  return formatInTimeZone(instant, timeZone, 'yyyyMMdd-HHmmssSSS');
 }
 
 /**
@@ -213,26 +197,19 @@ export async function createSale(
   // Total = subtotal - descuento (NO sumamos tax porque ya está incluido en precios)
   const total = subtotal - discount;
 
+  const timeZone = await getTenantTimeZone(tenantId);
+
   const sale = await prisma.$transaction(async (tx) => {
-    // Generar número de venta DENTRO de la transacción para evitar duplicados
-    const saleNumber = await generateSaleNumberWithClient(tx, tenantId);
+    const saleNumber = formatSaleNumber(new Date(), timeZone);
 
     // Caja abierta de la ubicación y su turno activo. La venta en efectivo se
     // registra en esa caja y en ese turno; el cajero del turno queda en la venta.
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
+    // Una caja abierta acepta ventas hasta que se cierra, sin importar cuándo se abrió.
     const currentDrawer = await tx.cashDrawer.findFirst({
       where: {
         tenantId,
         ...(saleData.locationId && { locationId: saleData.locationId }),
-        status: 'OPEN',
-        openedAt: {
-          gte: today,
-          lt: tomorrow
-        }
+        status: 'OPEN'
       },
       // Orden definido por si quedaran dos cajas abiertas en la misma ubicación
       orderBy: [{ openedAt: 'desc' }, { id: 'asc' }]
@@ -441,14 +418,19 @@ export async function getRecentSales(
  * Obtener estadísticas de ventas
  */
 export async function getSalesStats(tenantId: string, locationId?: string) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // Día y mes de la clínica, no del servidor (UTC)
+  const timeZone = await getTenantTimeZone(tenantId);
+  const clinicDate = clinicToday(timeZone);
+  const [year, month] = clinicDate.split('-').map(Number);
+  const firstOfMonth = (y: number, m: number) =>
+    new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10);
 
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  const todayRange = clinicDayRange(clinicDate, timeZone);
+  const today = todayRange.start;
+  const tomorrow = new Date(todayRange.end.getTime() + 1);
 
-  const thisMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  const thisMonth = clinicDayRange(firstOfMonth(year, month), timeZone).start;
+  const nextMonth = clinicDayRange(firstOfMonth(year, month + 1), timeZone).start;
 
   const [todaySales, monthSales, totalSales] = await Promise.all([
     prisma.sale.aggregate({
