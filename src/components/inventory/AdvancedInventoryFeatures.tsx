@@ -15,7 +15,7 @@ import {
   FunnelIcon,
 } from '@heroicons/react/24/outline';
 import { themeColors } from '@/utils/theme-colors';
-import { formatExpirationDate } from './expiration';
+import { daysUntilExpiration, expirationLabel, formatExpirationDate } from './expiration';
 
 type TabValue = 'rotation' | 'alerts' | 'movements' | 'expiration';
 
@@ -179,18 +179,12 @@ export function AdvancedInventoryFeatures({ tenantId }: AdvancedInventoryFeature
   const fetchExpiringItems = useCallback(async () => {
     setExpirationLoading(true);
     try {
-      const response = await fetch(`/api/inventory?action=low-stock&tenantId=${tenantId}`);
+      // The server applies the 30-day window, the same one the
+      // "Próximos a Vencer" card counts with.
+      const response = await fetch(`/api/inventory?action=expiring&tenantId=${tenantId}`);
       if (response.ok) {
         const items = await response.json();
-        // Filter items with expiration dates within 30 days
-        const now = new Date();
-        const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-        const expiring = items.filter((item: ExpiringItem) => {
-          if (!item.expirationDate) return false;
-          const expDate = new Date(item.expirationDate);
-          return expDate <= thirtyDaysFromNow;
-        });
-        setExpiringItems(expiring);
+        setExpiringItems(Array.isArray(items) ? items : []);
       }
     } catch (error) {
       console.error('Error fetching expiring items:', error);
@@ -560,9 +554,7 @@ export function AdvancedInventoryFeatures({ tenantId }: AdvancedInventoryFeature
                   </thead>
                   <tbody>
                     {expiringItems.map((item) => {
-                      const expDate = item.expirationDate ? new Date(item.expirationDate) : null;
-                      const now = new Date();
-                      const daysUntilExpiry = expDate ? Math.ceil((expDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)) : null;
+                      const daysUntilExpiry = item.expirationDate ? daysUntilExpiration(item.expirationDate) : null;
 
                       return (
                         <tr key={item.id} className={`border-b ${themeColors.border.primary} hover:bg-gray-50 dark:hover:bg-gray-800/50`}>
@@ -575,13 +567,13 @@ export function AdvancedInventoryFeatures({ tenantId }: AdvancedInventoryFeature
                           <td className="py-3 px-4">
                             {daysUntilExpiry !== null && (
                               <Badge className={
-                                daysUntilExpiry <= 0
+                                daysUntilExpiry < 0
                                   ? 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-400'
                                   : daysUntilExpiry <= 7
                                   ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/20 dark:text-orange-400'
                                   : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'
                               }>
-                                {daysUntilExpiry <= 0 ? 'Vencido' : `${daysUntilExpiry} días`}
+                                {expirationLabel(daysUntilExpiry)}
                               </Badge>
                             )}
                           </td>

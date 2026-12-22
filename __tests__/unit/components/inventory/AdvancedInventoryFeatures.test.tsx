@@ -266,6 +266,49 @@ describe('AdvancedInventoryFeatures', () => {
       });
     });
 
+    // Issue #321: the tab listed low-stock products only, so a product about
+    // to expire with enough stock never showed, while the card above counted it.
+    it('asks for the products about to expire, not for the low-stock ones', async () => {
+      render(<AdvancedInventoryFeatures tenantId={mockTenantId} />);
+
+      fireEvent.click(screen.getByText('Vencimientos'));
+
+      await waitFor(() => {
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('action=expiring'));
+      });
+      expect(mockFetch).not.toHaveBeenCalledWith(expect.stringContaining('action=low-stock'));
+    });
+
+    it('lists a product that expires in 15 days', async () => {
+      const inFifteenDays = new Date();
+      inFifteenDays.setDate(inFifteenDays.getDate() + 15);
+      const expirationDate = new Date(
+        Date.UTC(inFifteenDays.getFullYear(), inFifteenDays.getMonth(), inFifteenDays.getDate())
+      ).toISOString();
+
+      mockFetch.mockImplementation((url) =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve(
+              String(url).includes('action=expiring')
+                ? [{ id: 'item-1', name: 'Vacuna Rabia', quantity: 40, batchNumber: 'L-01', expirationDate }]
+                : { items: [], summary: {}, pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }
+            ),
+        } as Response)
+      );
+
+      render(<AdvancedInventoryFeatures tenantId={mockTenantId} />);
+
+      fireEvent.click(screen.getByText('Vencimientos'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Vacuna Rabia')).toBeInTheDocument();
+      });
+      expect(screen.getByText('15 días')).toBeInTheDocument();
+      expect(screen.queryByText('No hay productos próximos a vencer')).not.toBeInTheDocument();
+    });
+
     it('shows empty state when no expiring items', async () => {
       mockFetch.mockResolvedValue({
         ok: true,

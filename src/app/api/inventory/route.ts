@@ -6,6 +6,7 @@ import {
   getInventoryStats,
   getLowStockItems
 } from '../../../lib/inventory';
+import { getExpiringItems } from '../../../lib/inventory-expiration';
 import { InventoryFormData } from '@/types';
 import { parsePagination } from '../../../lib/security/validation-schemas';
 import { requirePermission } from '@/lib/auth';
@@ -43,6 +44,12 @@ export async function GET(request: Request) {
     // Obtener productos con stock bajo
     if (action === 'low-stock') {
       const items = await getLowStockItems(userWithTenant.tenant.id);
+      return NextResponse.json(items);
+    }
+
+    // Productos próximos a vencer (misma ventana que la tarjeta de estadísticas)
+    if (action === 'expiring') {
+      const items = await getExpiringItems(userWithTenant.tenant.id);
       return NextResponse.json(items);
     }
 
