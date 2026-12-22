@@ -110,6 +110,7 @@ describe('POST /api/caja/close (#316)', () => {
   };
 
   beforeEach(() => {
+    prismaMock.cashDrawer.updateMany.mockResolvedValue({ count: 1 } as any);
     prismaMock.cashDrawer.findFirst.mockResolvedValue(drawer as any);
     prismaMock.cashDrawer.update.mockImplementation((async ({ data }: any) => ({ ...drawer, ...data })) as any);
     prismaMock.cashShift.findMany.mockResolvedValue([]);
@@ -214,13 +215,63 @@ describe('POST /api/caja/close (#316)', () => {
   });
 
   it('answers 400 when the drawer is not open', async () => {
-    prismaMock.cashDrawer.findFirst.mockResolvedValue(null);
+    // Closed already, of another clinic, or closed by a request that won the race
+    prismaMock.cashDrawer.updateMany.mockResolvedValue({ count: 0 } as any);
 
     const response = await closeDrawer(
       jsonRequest({ tenantId: TENANT_ID, drawerId: 'drawer-1', finalAmount: 700 })
     );
 
     expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'No se encontró la caja especificada o ya está cerrada',
+    });
+    expect(prismaMock.cashTransaction.groupBy).not.toHaveBeenCalled();
     expect(prismaMock.cashDrawer.update).not.toHaveBeenCalled();
+    expect(prismaMock.cashShift.update).not.toHaveBeenCalled();
+  });
+
+  it('claims the open drawer of the clinic before adding up its movements', async () => {
+    prismaMock.cashTransaction.groupBy.mockResolvedValue(movements([['SALE_CASH', 200]]) as any);
+
+    await closeDrawer(jsonRequest({ tenantId: TENANT_ID, drawerId: 'drawer-1', finalAmount: 700 }));
+
+    expect(prismaMock.cashDrawer.updateMany).toHaveBeenCalledWith({
+      where: { id: 'drawer-1', tenantId: TENANT_ID, status: 'OPEN' },
+      data: { status: 'CLOSED', closedAt: expect.any(Date), closedById: 'user-1' },
+    });
+
+    // The claim takes the row first: a movement or a second close that arrives
+    // later waits for it and then finds the drawer closed.
+    const order = (mock: unknown) => (mock as jest.Mock).mock.invocationCallOrder[0];
+    expect(order(prismaMock.cashDrawer.updateMany)).toBeLessThan(order(prismaMock.cashDrawer.findFirst));
+    expect(order(prismaMock.cashDrawer.updateMany)).toBeLessThan(order(prismaMock.cashTransaction.groupBy));
+    expect(order(prismaMock.cashTransaction.groupBy)).toBeLessThan(order(prismaMock.cashDrawer.update));
+  });
+
+  it('claims, reads and writes inside the same transaction', async () => {
+    prismaMock.cashTransaction.groupBy.mockResolvedValue(movements([['SALE_CASH', 200]]) as any);
+    // Outside a transaction none of the queries may run
+    prismaMock.$transaction.mockImplementation(async () => null);
+
+    const response = await closeDrawer(
+      jsonRequest({ tenantId: TENANT_ID, drawerId: 'drawer-1', finalAmount: 700 })
+    );
+
+    expect(response.status).toBe(400);
+    expect(prismaMock.cashDrawer.updateMany).not.toHaveBeenCalled();
+    expect(prismaMock.cashDrawer.findFirst).not.toHaveBeenCalled();
+    expect(prismaMock.cashTransaction.groupBy).not.toHaveBeenCalled();
+  });
+
+  it('reads the opening amount with the clinic of the session', async () => {
+    prismaMock.cashTransaction.groupBy.mockResolvedValue(movements([]) as any);
+
+    await closeDrawer(jsonRequest({ tenantId: TENANT_ID, drawerId: 'drawer-1', finalAmount: 500 }));
+
+    expect(prismaMock.cashDrawer.findFirst).toHaveBeenCalledWith({
+      where: { id: 'drawer-1', tenantId: TENANT_ID },
+      select: { id: true, initialAmount: true },
+    });
   });
 });
