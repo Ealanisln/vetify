@@ -34,7 +34,9 @@ export function DashboardLayoutClient({ children, user, tenant, currencyCode }: 
               tenant={tenant}
               onMenuClick={() => setSidebarOpen(true)}
             />
-            <main className="py-6">
+            {/* pb-24 leaves room for the floating bug-report button (bottom-6 + 48px)
+                so it never sits on the last row of buttons of a form */}
+            <main className="pt-6 pb-24">
               <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 {children}
               </div>
