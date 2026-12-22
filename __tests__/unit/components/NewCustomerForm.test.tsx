@@ -478,6 +478,28 @@ describe('NewCustomerForm', () => {
       });
     });
 
+    it('does not offer to retry pets when the customer was saved without any (#304)', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 'customer-123' }),
+      } as Response);
+
+      render(<NewCustomerForm {...defaultProps} />);
+
+      const nameInput = document.querySelectorAll('input[type="text"]')[0];
+      fireEvent.change(nameInput, { target: { value: 'Juan' } });
+      fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+
+      await waitFor(() => {
+        expect(screen.getByText('¡Cliente creado exitosamente!')).toBeInTheDocument();
+      });
+
+      const submit = screen.getByTestId('submit-customer-button');
+      expect(submit).not.toHaveTextContent('Reintentar mascotas');
+      // Nothing is left to save: a second click must not post again
+      expect(submit).toBeDisabled();
+    });
+
     it('should navigate to appointments when button clicked', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,

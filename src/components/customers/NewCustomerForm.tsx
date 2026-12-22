@@ -258,6 +258,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
     }
   };
 
+  // The retry wording only makes sense while a pet is still waiting to be
+  // saved: a customer created without pets has nothing left to retry
+  const customerSaved = !!createdCustomerId;
+  const hasFailedPets = customerSaved && failedPets.length > 0;
+
   const handleCreateAppointment = () => {
     const params = new URLSearchParams({ customerId: createdCustomerId || '' });
     if (createdPets.length > 0) {
@@ -273,7 +278,7 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6 md:space-y-8">
       {/* Failed pets after the customer was saved */}
-      {createdCustomerId && failedPets.length > 0 && (
+      {hasFailedPets && (
         <div
           role="alert"
           data-testid="pets-failed-panel"
@@ -608,11 +613,17 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
         </Button>
         <Button
           type="submit"
-          disabled={isLoading}
+          disabled={isLoading || (customerSaved && !hasFailedPets)}
           className="order-1 sm:order-2"
           data-testid="submit-customer-button"
         >
-          {isLoading ? 'Guardando...' : createdCustomerId ? 'Reintentar mascotas' : 'Crear Cliente'}
+          {isLoading
+            ? 'Guardando...'
+            : hasFailedPets
+              ? 'Reintentar mascotas'
+              : customerSaved
+                ? 'Cliente creado'
+                : 'Crear Cliente'}
         </Button>
       </div>
 
