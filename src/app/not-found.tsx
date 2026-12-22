@@ -1,4 +1,9 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'Página no encontrada | Vetify',
+};
 
 export default function NotFound() {
   return (
@@ -33,8 +38,11 @@ export default function NotFound() {
         </p>
         
         <div className="flex flex-col sm:flex-row gap-3">
-          <Link 
+          {/* Sin prefetch: sin sesión, /dashboard redirige al login de Kinde
+              y el navegador registra el bloqueo de CSP en la consola */}
+          <Link
             href="/dashboard"
+            prefetch={false}
             className="flex-1 inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">

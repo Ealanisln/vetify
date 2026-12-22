@@ -16,8 +16,10 @@ import {
   parseChangelog,
   formatDateSpanish,
   getChangelogContent,
+  splitChangelogItem,
   type ChangelogEntry,
 } from "@/lib/changelog-parser";
+import { InlineMarkdown } from "@/components/changelog/InlineMarkdown";
 
 // Category configuration with icons and colors
 const categoryConfig = {
@@ -127,31 +129,31 @@ function VersionSection({ entry, isFirst }: VersionSectionProps) {
                   </h3>
                 </div>
                 <ul className="space-y-2 ml-8">
-                  {items.map((item, index) => (
-                    <li
-                      key={index}
-                      className="text-gray-700 dark:text-gray-300 text-sm leading-relaxed"
-                    >
-                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-gray-400 dark:bg-gray-500 mr-2 align-middle" />
-                      {item.includes(" | ") ? (
-                        <span>
-                          {item.split(" | ")[0]}
-                          <ul className="mt-1 ml-4 space-y-1 text-gray-600 dark:text-gray-400">
-                            {item
-                              .split(" | ")
-                              .slice(1)
-                              .map((subItem, subIndex) => (
+                  {items.map((item, index) => {
+                    const { text, subItems } = splitChangelogItem(item);
+                    return (
+                      <li
+                        key={index}
+                        className="text-gray-700 dark:text-gray-300 text-sm leading-relaxed"
+                      >
+                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-gray-400 dark:bg-gray-500 mr-2 align-middle" />
+                        {subItems.length > 0 ? (
+                          <span>
+                            <InlineMarkdown text={text} />
+                            <ul className="mt-1 ml-4 space-y-1 text-gray-600 dark:text-gray-400">
+                              {subItems.map((subItem, subIndex) => (
                                 <li key={subIndex} className="text-xs">
-                                  - {subItem}
+                                  - <InlineMarkdown text={subItem} />
                                 </li>
                               ))}
-                          </ul>
-                        </span>
-                      ) : (
-                        item
-                      )}
-                    </li>
-                  ))}
+                            </ul>
+                          </span>
+                        ) : (
+                          <InlineMarkdown text={text} />
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             );

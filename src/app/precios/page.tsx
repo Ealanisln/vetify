@@ -8,6 +8,7 @@ import { createBreadcrumbsFromPath } from '@/lib/seo/breadcrumbs';
 import { generateFAQPageSchema, COMMON_FAQS_ES } from '@/lib/seo/faq-schema';
 import { StructuredData } from '@/components/seo/StructuredData';
 import { COMPLETE_PLANS } from '@/lib/pricing-config';
+import { getSessionHint } from '@/lib/session-hint';
 import type { Metadata } from 'next';
 
 /**
@@ -56,6 +57,9 @@ export default async function PreciosPage() {
   // Sin header (localhost, proxies) se conserva el default MXN actual
   const initialBillingCurrency = country ? billingCurrencyForCountry(country) : 'MXN';
 
+  // Sin cookie de sesión la página no pregunta por el usuario
+  const hasSession = await getSessionHint();
+
   // Generate pricing structured data
   const pricingSchema = generatePricingProductSchema([
     {
@@ -93,7 +97,11 @@ export default async function PreciosPage() {
     <>
       {/* Structured data for SEO */}
       <StructuredData data={[pricingSchema, breadcrumbSchema, faqSchema]} />
-      <PricingPageEnhanced tenant={null} initialBillingCurrency={initialBillingCurrency} />
+      <PricingPageEnhanced
+        tenant={null}
+        initialBillingCurrency={initialBillingCurrency}
+        hasSession={hasSession}
+      />
     </>
   );
 }

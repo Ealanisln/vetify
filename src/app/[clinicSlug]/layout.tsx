@@ -18,7 +18,7 @@ export async function generateMetadata({
   
   if (!tenant) {
     return {
-      title: 'Clínica no encontrada'
+      title: 'Página no encontrada | Vetify'
     };
   }
 
