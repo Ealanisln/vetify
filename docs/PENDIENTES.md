@@ -11,6 +11,7 @@ Lista viva de lo que falta. Lo más importante va arriba. Cuando algo se cierre,
 - [x] **`jsrsasign` (crítico, 6 avisos).** Fijado en 11.1.5. El login no estaba expuesto por esto: `@kinde/jwt-validator` trae su propia copia de la librería y solo la carga si falta WebCrypto. _PR #291, 21/Dic._
 - [x] **`jspdf` 4.0.0 (crítico).** Inyección de HTML al abrir el PDF en una ventana nueva; la app solo descarga los PDFs, así que no usaba esa ruta. Subido a 4.2.1: el reporte de sucursal, el comparativo y el QR salen idénticos a los de 4.0.0. _PR #284, en prod con v1.15.1 desde el 21/Dic._
 - [x] **Avisos `high` en SDKs de servidor.** Se quitó `square`, `react-email` pasó a dependencias de desarrollo y se actualizaron las transitivas. Con #291, `pnpm audit --prod` bajó de 177 avisos (3 críticos) a 63 (2 críticos). _PR #287, 21/Dic._
+- [ ] **Aviso de seguridad privado en borrador (GHSA-939h-xrv6-xg8v), de la revisión de Caja del 21/Dic.** El detalle vive solo en el aviso, no en este repo ni en issues públicos. Toca dinero y autorización: requiere el visto bueno de Emmanuel antes de cambiar código.
 - [ ] **Avisos que quedan (63: 2 críticos y 28 `high`).** Revisar cuáles son alcanzables. Uno de los pasos conocidos es subir Sentry a 10.75 o posterior.
 
 ## Prioridad 0: no negociable
@@ -144,6 +145,16 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [ ] Error de hidratación de React en la pantalla de Equipo. _#308._
 - [ ] Accesibilidad: campos sin etiqueta, resultados que no son botones, calendario en inglés. _#309._
 - [ ] `__tests__/unit/lib/auth.test.ts` prueba funciones que no existen en `src/lib/auth.ts`: reescribirlo o borrarlo.
+
+**Revisión de Caja y Punto de Venta (21/Dic):** en `development.vetify.pro` con la misma clínica de prueba. El flujo básico funciona completo: abrir caja, vender en efectivo, ticket, cerrar (exacto y con diferencia) y bloqueo al vender con caja cerrada. Ningún hallazgo lo introduce v1.16.0. Lo que salió, en el orden en que conviene atenderlo:
+- [ ] La venta en efectivo exige una caja abierta "hoy" en UTC: fallaría después de las 18:00 de México si la caja se abrió antes (`src/lib/sales.ts:293-308`). Visto en código, falta reproducirlo. _#312._
+- [ ] Se puede vender más de lo que hay y el stock queda negativo. _#313._
+- [ ] El cierre no muestra la diferencia ni pide confirmación; un faltante solo se ve en la pestaña Gestión. _#315._
+- [ ] No hay forma de registrar entradas ni salidas de efectivo; un retiro sale como faltante al cerrar. Función faltante. _#314._
+- [ ] Con turnos o varias cajas la conciliación sale mal: la venta no se liga al turno y el esperado del cierre se calcula por ubicación, no por caja. Hoy no se nota porque nadie puede entrar a Turnos. **Va antes que #311.** _#316._
+- [ ] 💳 Turnos y Reportes de Caja responden 403 en todos los planes. Confirmado en prod el 21/Dic: ningún plan trae `features.shiftManagement` y los tres tienen `maxCashRegisters` en 1, aunque la página de precios ofrece turnos y cajas ilimitadas en Profesional. Se corrige actualizando el registro del plan, **después de #316**. Falta decidir si mientras tanto se ajusta el texto de precios. _#311._
+- [ ] Menores: ventas en la ficha del cliente, 500 en vez de 400 en el API de caja, cajero responsable que se descarta, "Cajas del Día" con todo el historial, tarjetas que tardan 30 s, desborde a 375 px, `alert()` nativo, formato de montos y encabezado en el ticket impreso. _#317._
+- [ ] Falta probar: turnos y entrega de turno (dependen de #311), segunda caja en la misma ubicación, venta después de las 18:00 con caja abierta antes, e impresión en impresora física.
 
 **La red de pruebas:**
 - [x] Sesión de prueba para E2E. En lugar de `/api/test-auth`, el job de E2E apunta `KINDE_ISSUER_URL` a un issuer falso en `127.0.0.1` que firma los tokens; el código de auth de la app no cambia. Guardas: `TEST_AUTH_ENABLED`, sin `VERCEL`/`VERCEL_ENV` y un secreto aleatorio por corrida. _PR #255._
