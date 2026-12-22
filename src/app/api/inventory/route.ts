@@ -81,7 +81,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     // Check permission - only MANAGER and ADMINISTRATOR can create inventory items
-    const { tenant } = await requirePermission('inventory', 'write');
+    const { tenant, staff } = await requirePermission('inventory', 'write');
 
     const itemData: InventoryFormData = await request.json();
 
@@ -111,7 +111,9 @@ export async function POST(request: Request) {
     // Crear el producto
     const item = await createInventoryItem(
       tenant.id,
-      sanitizedData
+      sanitizedData,
+      // Recorded on the initial stock movement ("Responsable")
+      staff?.id
     );
 
     return NextResponse.json(item, { status: 201 });

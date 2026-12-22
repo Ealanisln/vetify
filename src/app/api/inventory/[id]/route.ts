@@ -57,7 +57,7 @@ export async function PUT(
     const params = await props.params;
 
     // Check permission - only MANAGER and ADMINISTRATOR can edit inventory
-    const { tenant } = await requirePermission('inventory', 'write');
+    const { tenant, staff } = await requirePermission('inventory', 'write');
 
     const updateData: Partial<InventoryFormData> = await request.json();
 
@@ -72,7 +72,9 @@ export async function PUT(
     const updatedItem = await updateInventoryItem(
       tenant.id,
       params.id,
-      updateData
+      updateData,
+      // Recorded on the adjustment movement ("Responsable")
+      staff?.id
     );
 
     return NextResponse.json(updatedItem);
