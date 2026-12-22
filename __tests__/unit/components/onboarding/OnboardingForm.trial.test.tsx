@@ -13,6 +13,10 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
 }));
 jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
+jest.mock('@/lib/navigation/hard-navigate', () => ({ hardNavigate: jest.fn() }));
+jest.mock('@/lib/analytics/meta-pixel', () => ({
+  watchPixelEvents: jest.fn(() => Promise.resolve('sent')),
+}));
 jest.mock('@/lib/analytics/meta-events', () => ({
   trackCompleteRegistration: jest.fn(),
   trackStartTrial: jest.fn(),
