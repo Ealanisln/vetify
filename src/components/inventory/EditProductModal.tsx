@@ -266,6 +266,20 @@ export function EditProductModal({ isOpen, onClose, onSuccess, item, tenantId }:
                 />
               </div>
 
+              <div>
+                <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')} mb-1`}>
+                  Unidad de Medida
+                </label>
+                <input
+                  type="text"
+                  name="measure"
+                  value={formData.measure}
+                  onChange={handleInputChange}
+                  className="form-input"
+                  placeholder="Ej: mg, ml, unidades"
+                />
+              </div>
+
               <div className="md:col-span-2">
                 <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')} mb-1`}>
                   Descripción
