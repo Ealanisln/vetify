@@ -98,6 +98,67 @@ describe('GET /api/reports/location error handling (#318)', () => {
     );
   });
 
+  describe('date range validation', () => {
+    it('answers 400 in Spanish when startDate is not a date', async () => {
+      const response = await GET(request('?startDate=not-a-date'));
+      const body = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(body.error).toBe('La fecha de inicio no es válida.');
+      expect(getFullLocationReportsData).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 in Spanish when endDate is not a date', async () => {
+      const response = await GET(request('?startDate=2026-12-01&endDate=2026-13-45'));
+      const body = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(body.error).toBe('La fecha de fin no es válida.');
+      expect(getFullLocationReportsData).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid date in comparison mode too', async () => {
+      const response = await GET(request('?compare=true&endDate=ayer'));
+
+      expect(response.status).toBe(400);
+      expect(getLocationComparison).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 when the range is inverted', async () => {
+      const response = await GET(request('?startDate=2026-12-10&endDate=2026-12-01'));
+      const body = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(body.error).toBe('La fecha de inicio no puede ser posterior a la fecha de fin.');
+    });
+
+    it('passes a valid range on as dates', async () => {
+      (getFullLocationReportsData as jest.Mock).mockResolvedValue({});
+
+      const response = await GET(
+        request('?startDate=2026-12-01T06:00:00.000Z&endDate=2026-12-11T05:59:59.999Z')
+      );
+
+      expect(response.status).toBe(200);
+      expect(getFullLocationReportsData).toHaveBeenCalledWith('tenant-secret-id', null, {
+        startDate: new Date('2026-12-01T06:00:00.000Z'),
+        endDate: new Date('2026-12-11T05:59:59.999Z'),
+      });
+    });
+
+    it('accepts a request without dates', async () => {
+      (getFullLocationReportsData as jest.Mock).mockResolvedValue({});
+
+      const response = await GET(request());
+
+      expect(response.status).toBe(200);
+      expect(getFullLocationReportsData).toHaveBeenCalledWith('tenant-secret-id', null, {
+        startDate: undefined,
+        endDate: undefined,
+      });
+    });
+  });
+
   it('keeps answering 403 when access is denied', async () => {
     (requireAuth as jest.Mock).mockRejectedValue(
       new Error('Access denied. Admin privileges required.')
