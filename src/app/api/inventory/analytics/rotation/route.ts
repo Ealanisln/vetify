@@ -5,6 +5,7 @@ import { parsePagination } from '@/lib/security/validation-schemas';
 import { checkFeatureAccess } from '@/app/actions/subscription';
 import { findUserById } from '@/lib/db/queries/users';
 import { staffAccessDeniedResponse } from '@/lib/staff-access';
+import { sumMovementMagnitudes } from '@/lib/inventory-movements';
 
 interface RotationMetrics {
   itemId: string;
@@ -104,7 +105,8 @@ export async function GET(request: Request): Promise<NextResponse<RotationAnalyt
     // Calculate rotation metrics for each item
     const rotationMetrics: RotationMetrics[] = items.map(item => {
       const currentStock = Number(item.quantity);
-      const totalSold = item.movements.reduce((sum, m) => sum + Number(m.quantity), 0);
+      // Sales are stored as negative quantities; units sold is their magnitude.
+      const totalSold = sumMovementMagnitudes(item.movements);
 
       // Calculate average daily sales
       const avgDailySales = totalSold / daysBack;

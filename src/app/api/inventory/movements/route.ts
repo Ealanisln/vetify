@@ -6,6 +6,7 @@ import { checkFeatureAccess } from '@/app/actions/subscription';
 import { MovementType } from '@prisma/client';
 import { findUserById } from '@/lib/db/queries/users';
 import { staffAccessDeniedResponse } from '@/lib/staff-access';
+import { movementMagnitude, summarizeMovements } from '@/lib/inventory-movements';
 
 interface MovementRecord {
   id: string;
@@ -145,16 +146,7 @@ export async function GET(request: Request): Promise<NextResponse<MovementReport
       select: { type: true, quantity: true }
     });
 
-    const inTypes: MovementType[] = ['PURCHASE_IN', 'RETURN_IN', 'ADJUSTMENT_IN', 'TRANSFER_IN'];
-    const outTypes: MovementType[] = ['SALE_OUT', 'ADJUSTMENT_OUT', 'TRANSFER_OUT', 'EXPIRY_OUT'];
-
-    const totalIn = allMovements
-      .filter(m => inTypes.includes(m.type))
-      .reduce((sum, m) => sum + Number(m.quantity), 0);
-
-    const totalOut = allMovements
-      .filter(m => outTypes.includes(m.type))
-      .reduce((sum, m) => sum + Number(m.quantity), 0);
+    const { totalIn, totalOut, netChange } = summarizeMovements(allMovements);
 
     // Format response
     const formattedMovements: MovementRecord[] = movements.map(m => ({
@@ -162,7 +154,8 @@ export async function GET(request: Request): Promise<NextResponse<MovementReport
       itemId: m.itemId,
       itemName: m.item.name,
       type: m.type,
-      quantity: Number(m.quantity),
+      // Magnitude only: the type carries the direction (see inventory-movements).
+      quantity: movementMagnitude(m.quantity),
       date: m.date,
       staffName: m.staff?.name ?? null,
       notes: m.notes,
@@ -175,7 +168,7 @@ export async function GET(request: Request): Promise<NextResponse<MovementReport
         totalMovements: totalCount,
         totalIn,
         totalOut,
-        netChange: totalIn - totalOut
+        netChange
       },
       pagination: {
         page,
