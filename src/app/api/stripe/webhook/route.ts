@@ -45,6 +45,22 @@ async function markEventStatus(
   }
 }
 
+type SubscriptionRef = string | { id: string } | null | undefined;
+
+/**
+ * Subscription an invoice belongs to, or null for one-off invoices. Events
+ * sent in API version 2025-03-31.basil or later name it under
+ * parent.subscription_details; earlier ones on invoice.subscription.
+ */
+function getInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const parent = (
+    invoice as { parent?: { subscription_details?: { subscription?: SubscriptionRef } | null } | null }
+  ).parent;
+  const ref: SubscriptionRef = invoice.subscription ?? parent?.subscription_details?.subscription;
+  if (!ref) return null;
+  return typeof ref === 'string' ? ref : ref.id;
+}
+
 export async function POST(request: NextRequest) {
   const body = await request.text();
   const headersList = await headers();
@@ -248,16 +264,15 @@ export async function POST(request: NextRequest) {
       }
       case 'invoice.payment_succeeded': {
         const invoice = event.data.object as Stripe.Invoice;
+        const invoiceSubscriptionId = getInvoiceSubscriptionId(invoice);
         elog.info('Processing invoice.payment_succeeded', {
           invoiceId: invoice.id,
-          subscriptionId: invoice.subscription as string | undefined,
+          subscriptionId: invoiceSubscriptionId ?? undefined,
           amountPaid: invoice.amount_paid,
         });
 
-        if (invoice.subscription) {
-          const subscription = await stripe.subscriptions.retrieve(
-            invoice.subscription as string
-          );
+        if (invoiceSubscriptionId) {
+          const subscription = await stripe.subscriptions.retrieve(invoiceSubscriptionId);
           const invoiceSyncSuccess = await handleSubscriptionChange(subscription);
           if (invoiceSyncSuccess === false) {
             // The payment itself succeeded, so we don't 500 (that would make
@@ -405,9 +420,10 @@ export async function POST(request: NextRequest) {
       }
       case 'invoice.payment_failed': {
         const invoice = event.data.object as Stripe.Invoice;
+        const failedSubscriptionId = getInvoiceSubscriptionId(invoice) ?? undefined;
         elog.warn('Processing invoice.payment_failed', {
           invoiceId: invoice.id,
-          subscriptionId: invoice.subscription as string | undefined,
+          subscriptionId: failedSubscriptionId,
           customer: invoice.customer as string,
         });
 
@@ -422,7 +438,7 @@ export async function POST(request: NextRequest) {
           contexts: {
             invoice: {
               id: invoice.id,
-              subscription: invoice.subscription as string,
+              subscription: failedSubscriptionId,
               status: invoice.status,
               amount_due: invoice.amount_due,
               currency: invoice.currency,
@@ -471,7 +487,7 @@ export async function POST(request: NextRequest) {
             amountDue: invoice.amount_due,
             currency: invoice.currency,
             stripeCustomerId: customer.id,
-            stripeSubscriptionId: invoice.subscription as string | undefined,
+            stripeSubscriptionId: failedSubscriptionId,
           };
           runAfterResponse(
             () => notifyPaymentFailed(failedNotification).catch(notifError => {

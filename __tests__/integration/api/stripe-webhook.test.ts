@@ -133,6 +133,18 @@ const createMockInvoice = (overrides = {}): Partial<Stripe.Invoice> => ({
   ...overrides,
 });
 
+// Since API version 2025-03-31.basil the subscription of an invoice is under
+// parent.subscription_details instead of invoice.subscription
+const createBasilInvoice = (overrides: Record<string, unknown> = {}) => {
+  const invoice: Record<string, unknown> = { ...createMockInvoice(overrides) };
+  delete invoice.subscription;
+  invoice.parent = {
+    type: 'subscription_details',
+    subscription_details: { subscription: 'sub_test_123', metadata: {} },
+  };
+  return invoice;
+};
+
 const createMockCustomer = (overrides = {}): Partial<Stripe.Customer> => ({
   id: 'cus_test_123',
   email: 'test@example.com',
@@ -671,6 +683,27 @@ describe('Stripe Webhook API Integration Tests', () => {
       );
     });
 
+    it('should process an invoice that names its subscription under parent (API basil)', async () => {
+      const subscription = createMockSubscription();
+      const event = createMockEvent('invoice.payment_succeeded', createBasilInvoice());
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.customers.retrieve.mockResolvedValue(createMockCustomer());
+      prismaMock.tenant.findUnique.mockResolvedValue(createMockTenant() as any);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+      mockNotifyNewSubscriptionPayment.mockResolvedValue({ success: true });
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(mockStripe.subscriptions.retrieve).toHaveBeenCalledWith('sub_test_123');
+      expect(mockHandleSubscriptionChange).toHaveBeenCalledWith(subscription);
+      expect(mockNotifyNewSubscriptionPayment).toHaveBeenCalledWith(
+        expect.objectContaining({ stripeSubscriptionId: 'sub_test_123', planAmount: 59900 })
+      );
+    });
+
     it('should look up the clinic owner by staff position', async () => {
       const event = createMockEvent('invoice.payment_succeeded', createMockInvoice());
 
@@ -811,6 +844,24 @@ describe('Stripe Webhook API Integration Tests', () => {
       expect(data.received).toBe(true);
       // Should not try to sync subscription on failed payment
       expect(mockHandleSubscriptionChange).not.toHaveBeenCalled();
+    });
+
+    it('should report the subscription of a failed invoice that names it under parent (API basil)', async () => {
+      const event = createMockEvent(
+        'invoice.payment_failed',
+        createBasilInvoice({ status: 'open', amount_due: 59900 })
+      );
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.customers.retrieve.mockResolvedValue(createMockCustomer());
+      prismaMock.tenant.findUnique.mockResolvedValue(createMockTenant() as any);
+      mockNotifyPaymentFailed.mockResolvedValue({ success: true });
+
+      await POST(createMockRequest({}));
+
+      expect(mockNotifyPaymentFailed).toHaveBeenCalledWith(
+        expect.objectContaining({ stripeSubscriptionId: 'sub_test_123' })
+      );
     });
 
     it('should notify Vetify with the clinic owner found by staff position', async () => {
