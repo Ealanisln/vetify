@@ -43,3 +43,20 @@ export function summarizeCashMovements(groups: CashMovementGroup[]): CashMovemen
     netTotal: roundMoney(totalIncome - totalExpenses),
   };
 }
+
+/**
+ * Cash a drawer (or shift) should hold: its opening amount plus the net of its
+ * own movements (sales, refunds, cash in, cash out and adjustments).
+ */
+export function expectedCash(openingAmount: unknown, groups: CashMovementGroup[]): number {
+  return roundMoney(Number(openingAmount || 0) + summarizeCashMovements(groups).netTotal);
+}
+
+/** Movement types a person registers by hand on an open drawer. */
+export const MANUAL_CASH_MOVEMENT_TYPES = ['DEPOSIT', 'WITHDRAWAL'] as const;
+export type ManualCashMovementType = (typeof MANUAL_CASH_MOVEMENT_TYPES)[number];
+
+/** True when the movement adds cash to the drawer. */
+export function isCashIncome(type: string): boolean {
+  return CASH_INCOME_TYPES.includes(type);
+}
