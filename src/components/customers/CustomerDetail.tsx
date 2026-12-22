@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import { mapSpeciesToSpanish } from '@/lib/utils/pet-enum-mapping';
 import { useFormatMoney } from '@/components/providers/CurrencyProvider';
 import { SaleDetailModal } from '@/components/sales/SaleDetailModal';
+import { useStaffPermissions } from '@/hooks/useStaffPermissions';
 
 interface Pet {
   id: string;
@@ -104,6 +105,10 @@ export function CustomerDetail({ customer, onUpdate, onArchive, initialEditMode 
   const [isLoading, setIsLoading] = useState(false);
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
   const formatMoney = useFormatMoney();
+  // Purchases are sales data: only for roles with sales:read (the server does
+  // not send them otherwise). False while the role is still loading.
+  const { canAccess } = useStaffPermissions();
+  const canViewSales = canAccess('sales', 'read');
   const [editData, setEditData] = useState({
     name: customer.name || '',
     firstName: customer.firstName || '',
@@ -131,7 +136,9 @@ export function CustomerDetail({ customer, onUpdate, onArchive, initialEditMode 
       }
 
       const updatedCustomer = await response.json();
-      onUpdate(updatedCustomer);
+      // The update answers the customer without pets, appointments or purchases:
+      // keep the ones already on screen
+      onUpdate({ ...customer, ...updatedCustomer });
       setIsEditing(false);
       toast.success('Cliente actualizado exitosamente');
     } catch (error) {
@@ -499,6 +506,7 @@ export function CustomerDetail({ customer, onUpdate, onArchive, initialEditMode 
           </Card>
 
           {/* Recent Purchases */}
+          {canViewSales && (
           <Card className={`p-6 ${getThemeClasses('card.background')}`} data-testid="customer-sales">
             <h3 className={`text-lg font-semibold mb-4 ${getThemeClasses('text.primary')}`}>
               Compras Recientes
@@ -541,13 +549,14 @@ export function CustomerDetail({ customer, onUpdate, onArchive, initialEditMode 
               </p>
             )}
           </Card>
+          )}
         </div>
       </div>
 
       {/* Sale detail: the ticket can be printed again from here */}
       <SaleDetailModal
-        saleId={selectedSaleId}
-        open={!!selectedSaleId}
+        saleId={canViewSales ? selectedSaleId : null}
+        open={canViewSales && !!selectedSaleId}
         onClose={() => setSelectedSaleId(null)}
       />
     </div>

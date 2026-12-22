@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { CustomerDetail } from '@/components/customers/CustomerDetail';
 
@@ -18,6 +18,21 @@ jest.mock('next/link', () => ({
     </a>
   ),
 }));
+
+let mockPermissions = { salesRead: true, isLoading: false };
+
+jest.mock('@/hooks/useStaffPermissions', () => ({
+  useStaffPermissions: () => ({
+    isLoading: mockPermissions.isLoading,
+    canAccess: (feature: string, action = 'read') =>
+      !mockPermissions.isLoading &&
+      (feature !== 'sales' || (action === 'read' && mockPermissions.salesRead)),
+  }),
+}));
+
+beforeEach(() => {
+  mockPermissions = { salesRead: true, isLoading: false };
+});
 
 jest.mock('@/components/sales/SaleDetailModal', () => ({
   SaleDetailModal: ({ saleId, open }: { saleId: string | null; open: boolean }) =>
@@ -93,6 +108,54 @@ describe('CustomerDetail: purchases (#317)', () => {
     renderDetail(sales as unknown[] | undefined);
 
     expect(within(screen.getByTestId('customer-sales')).getByText('Sin compras registradas')).toBeInTheDocument();
+  });
+
+  it('hides the purchases from a role without sales access', () => {
+    // Position OTHER: customers:read and no sales permission
+    mockPermissions = { salesRead: false, isLoading: false };
+    renderDetail([sale()]);
+
+    expect(screen.queryByTestId('customer-sales')).not.toBeInTheDocument();
+    expect(screen.queryByText('Compras Recientes')).not.toBeInTheDocument();
+    expect(screen.queryByText('V-20261220-0001')).not.toBeInTheDocument();
+    // The rest of the file is still there
+    expect(screen.getByText('Citas Recientes')).toBeInTheDocument();
+  });
+
+  it('shows no purchases while the role is still loading', () => {
+    mockPermissions = { salesRead: true, isLoading: true };
+    renderDetail([sale()]);
+
+    expect(screen.queryByTestId('customer-sales')).not.toBeInTheDocument();
+  });
+
+  it('keeps the purchases on screen after the customer is edited', async () => {
+    // PUT /api/customers/:id answers the customer without its relations
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ id: 'customer-1', name: 'Carla M.', isActive: true }),
+      })
+    ) as unknown as typeof fetch;
+    const onUpdate = jest.fn();
+    render(
+      <CustomerDetail
+        customer={customer([sale()]) as never}
+        onUpdate={onUpdate}
+        onArchive={jest.fn()}
+        initialEditMode
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    expect(onUpdate.mock.calls[0][0]).toMatchObject({
+      name: 'Carla M.',
+      sales: [expect.objectContaining({ id: 'sale-1' })],
+      pets: [],
+      appointments: [],
+    });
   });
 
   it('falls back to a generic label for a sale without number', () => {
