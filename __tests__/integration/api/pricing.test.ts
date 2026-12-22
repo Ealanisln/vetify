@@ -11,6 +11,12 @@ jest.mock('@/lib/payments/stripe', () => ({
   getStripeProductIds: () => mockGetStripeProductIds(),
 }));
 
+// The route caches the Stripe catalog with unstable_cache, which needs the
+// Next.js request context; here it just calls through.
+jest.mock('next/cache', () => ({
+  unstable_cache: (fn: (...args: any[]) => any) => fn,
+}));
+
 // Product IDs as resolved by getStripeProductIds() in each Stripe mode.
 const TEST_MODE_PRODUCT_IDS = {
   BASICO: 'prod_TGDXKD2ksDenYm',
@@ -439,6 +445,29 @@ describe('Pricing API Integration Tests', () => {
         const data = await (await GET()).json();
 
         expect(data.plans.map((p: any) => p.planKey)).toEqual(['BASICO', 'PROFESIONAL']);
+      });
+    });
+
+    // Refs #328: every visit to /precios waited on two Stripe list calls.
+    describe('Caching (#328)', () => {
+      it('lets the CDN cache a successful response', async () => {
+        mockGetStripeProducts.mockResolvedValue([createMockStripeProduct()]);
+        mockGetStripePrices.mockResolvedValue([createMockStripePrice()]);
+
+        const response = await GET();
+
+        expect(response.headers.get('Cache-Control')).toMatch(/s-maxage=\d+/);
+        expect(response.headers.get('Cache-Control')).toMatch(/stale-while-revalidate=\d+/);
+      });
+
+      it('does not cache an error response', async () => {
+        mockGetStripeProducts.mockRejectedValue(new Error('boom'));
+        mockGetStripePrices.mockResolvedValue([]);
+
+        const response = await GET();
+
+        expect(response.status).toBe(500);
+        expect(response.headers.get('Cache-Control') ?? '').not.toMatch(/s-maxage/);
       });
     });
   });

@@ -1,14 +1,29 @@
 import { NextResponse } from 'next/server';
+import { unstable_cache } from 'next/cache';
 import { getStripePrices, getStripeProducts, getStripeProductIds } from '../../../lib/payments/stripe';
 import { getLocalPlanFeatureNames } from '../../../lib/pricing/api-plan';
 
-export async function GET() {
-  try {
-    // Fetch actual products and prices from Stripe
+// The catalog changes a few times a year, and every visit to /precios waited
+// on two Stripe list calls. Cache it for a few minutes; a failed fetch throws
+// and is not cached.
+const CATALOG_REVALIDATE_SECONDS = 300;
+
+const getStripeCatalog = unstable_cache(
+  async () => {
     const [products, prices] = await Promise.all([
       getStripeProducts(),
       getStripePrices()
     ]);
+    return { products, prices };
+  },
+  ['pricing-stripe-catalog'],
+  { revalidate: CATALOG_REVALIDATE_SECONDS }
+);
+
+export async function GET() {
+  try {
+    // Fetch actual products and prices from Stripe
+    const { products, prices } = await getStripeCatalog();
 
     // Resolved at runtime so the IDs match the Stripe mode the current key targets.
     // Hardcoding them pinned this filter to test mode, which returned zero plans in live.
@@ -77,6 +92,11 @@ export async function GET() {
       success: true,
       plans: activePlans,
       lastUpdated: new Date().toISOString()
+    }, {
+      headers: {
+        // Same answer for every visitor, so the CDN can serve it
+        'Cache-Control': `public, s-maxage=${CATALOG_REVALIDATE_SECONDS}, stale-while-revalidate=3600`,
+      },
     });
 
   } catch (error) {
