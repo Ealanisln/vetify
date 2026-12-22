@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useId, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { getThemeClasses } from '../../utils/theme-colors';
 import LocationSelector from '@/components/locations/LocationSelector';
@@ -66,6 +66,7 @@ interface AddPetFormProps {
 
 export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
   const router = useRouter();
+  const formId = useId();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -250,6 +251,7 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           <div className="flex flex-col sm:flex-row gap-2 sm:gap-4">
             <button
               type="button"
+              aria-pressed={!showNewCustomerForm}
               onClick={() => setShowNewCustomerForm(false)}
               className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                 !showNewCustomerForm 
@@ -262,6 +264,7 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
             </button>
             <button
               type="button"
+              aria-pressed={showNewCustomerForm}
               onClick={() => setShowNewCustomerForm(true)}
               className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                 showNewCustomerForm 
@@ -276,7 +279,7 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
 
           {!showNewCustomerForm ? (
             <div>
-              <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')} mb-2`}>
+              <label htmlFor={`${formId}-cliente`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')} mb-2`}>
                 Cliente *
               </label>
               {loadingCustomers ? (
@@ -295,6 +298,7 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
                   />
                 )}
                 <select
+                  id={`${formId}-cliente`}
                   name="customerId"
                   required
                   value={formData.customerId}
@@ -332,10 +336,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                <label htmlFor={`${formId}-nombre-completo`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Nombre Completo *
                 </label>
                 <input
+                  id={`${formId}-nombre-completo`}
                   type="text"
                   name="name"
                   required
@@ -348,10 +353,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                <label htmlFor={`${formId}-telefono`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Teléfono
                 </label>
                 <input
+                  id={`${formId}-telefono`}
                   type="tel"
                   name="phone"
                   value={newCustomerData.phone}
@@ -363,10 +369,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                <label htmlFor={`${formId}-email`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Email
                 </label>
                 <input
+                  id={`${formId}-email`}
                   type="email"
                   name="email"
                   value={newCustomerData.email}
@@ -378,10 +385,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                <label htmlFor={`${formId}-metodo-de-contacto-preferido`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Método de Contacto Preferido
                 </label>
                 <select
+                  id={`${formId}-metodo-de-contacto-preferido`}
                   name="preferredContactMethod"
                   value={newCustomerData.preferredContactMethod}
                   onChange={handleNewCustomerChange}
@@ -394,10 +402,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                <label htmlFor={`${formId}-direccion`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Dirección
                 </label>
                 <textarea
+                  id={`${formId}-direccion`}
                   name="address"
                   rows={2}
                   value={newCustomerData.address}
@@ -419,10 +428,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
         
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor={`${formId}-nombre`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Nombre *
             </label>
             <input
+              id={`${formId}-nombre`}
               type="text"
               name="name"
               required
@@ -436,10 +446,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor={`${formId}-especie`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Especie *
             </label>
             <select
+              id={`${formId}-especie`}
               name="species"
               value={formData.species}
               onChange={handleChange}
@@ -456,10 +467,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor={`${formId}-raza`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Raza
             </label>
             <input
+              id={`${formId}-raza`}
               type="text"
               name="breed"
               value={formData.breed}
@@ -470,10 +482,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor={`${formId}-genero`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Género *
             </label>
             <select
+              id={`${formId}-genero`}
               name="gender"
               value={formData.gender}
               onChange={handleChange}
@@ -486,10 +499,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor={`${formId}-fecha-de-nacimiento`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Fecha de nacimiento *
             </label>
             <input
+              id={`${formId}-fecha-de-nacimiento`}
               type="date"
               name="dateOfBirth"
               required
@@ -502,11 +516,12 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor={`${formId}-peso`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Peso
             </label>
             <div className="mt-1 flex rounded-md shadow-sm">
               <input
+                id={`${formId}-peso`}
                 type="number"
                 name="weight"
                 step="0.01"
@@ -518,6 +533,7 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
               />
               <select
                 name="weightUnit"
+                aria-label="Unidad de peso"
                 value={formData.weightUnit}
                 onChange={handleChange}
                 className="rounded-r-md border-l-0 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-600 text-gray-500 dark:text-gray-300 focus:border-green-500 focus:ring-green-500"
@@ -531,10 +547,11 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor={`${formId}-numero-de-microchip`} className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Número de microchip
             </label>
             <input
+              id={`${formId}-numero-de-microchip`}
               type="text"
               name="microchipNumber"
               value={formData.microchipNumber}
@@ -555,13 +572,14 @@ export function AddPetForm({ initialCustomerId }: AddPetFormProps = {}) {
           <div className="sm:col-span-2">
             <div className="flex items-center">
               <input
+                id={`${formId}-esterilizado`}
                 type="checkbox"
                 name="isNeutered"
                 checked={formData.isNeutered}
                 onChange={handleChange}
                 className="h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300 dark:border-gray-600 rounded"
               />
-              <label className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
+              <label htmlFor={`${formId}-esterilizado`} className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
                 Está esterilizado/castrado
               </label>
             </div>
