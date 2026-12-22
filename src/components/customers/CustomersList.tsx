@@ -245,7 +245,7 @@ export function CustomersList({
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className={`text-sm ${getThemeClasses('text.primary')}`}>
-                          {customer._count?.pets || 0} mascotas
+                          {customer._count?.pets || 0} {customer._count?.pets === 1 ? 'mascota' : 'mascotas'}
                         </div>
                         {customer.pets && customer.pets.length > 0 && (
                           <div className={`text-xs ${getThemeClasses('text.muted')}`}>
@@ -344,10 +344,10 @@ export function CustomersList({
                       )}
                       <div className="flex justify-between pt-2 border-t border-gray-100 dark:border-gray-700">
                         <span className={getThemeClasses('text.muted')}>
-                          {customer._count?.pets || 0} mascotas
+                          {customer._count?.pets || 0} {customer._count?.pets === 1 ? 'mascota' : 'mascotas'}
                         </span>
                         <span className={getThemeClasses('text.muted')}>
-                          {customer._count?.appointments || 0} citas
+                          {customer._count?.appointments || 0} {customer._count?.appointments === 1 ? 'cita' : 'citas'}
                         </span>
                       </div>
                     </div>
