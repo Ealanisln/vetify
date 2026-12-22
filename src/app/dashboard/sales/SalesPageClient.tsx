@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useId, useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { isToday } from 'date-fns';
 import {
@@ -69,6 +69,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export default function SalesPageClient({}: SalesPageClientProps) {
+  const formId = useId();
   const [customerQuery, setCustomerQuery] = useState('');
   const [productQuery, setProductQuery] = useState('');
   const [customers, setCustomers] = useState<CustomerSearchResult[]>([]);
@@ -423,6 +424,8 @@ export default function SalesPageClient({}: SalesPageClientProps) {
               Cliente
             </h3>
             <button
+              type="button"
+              aria-pressed={isGeneralSale}
               onClick={() => {
                 setIsGeneralSale(!isGeneralSale);
                 if (!isGeneralSale) {
@@ -454,6 +457,7 @@ export default function SalesPageClient({}: SalesPageClientProps) {
             <input
               type="text"
               placeholder="Buscar cliente por nombre, teléfono o email..."
+              aria-label="Buscar cliente"
               value={customerQuery}
               onChange={(e) => setCustomerQuery(e.target.value)}
               onFocus={() => setShowCustomerSearch(true)}
@@ -465,27 +469,29 @@ export default function SalesPageClient({}: SalesPageClientProps) {
             {showCustomerSearch && customers.length > 0 && (
               <div className="absolute z-10 mt-1 w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-lg max-h-60 overflow-auto">
                 {customers.map((customer) => (
-                  <div
+                  <button
+                    type="button"
                     key={customer.id}
+                    data-testid="sale-customer-result"
                     onClick={() => {
                       setSelectedCustomer(customer);
                       setCustomerQuery(customer.name);
                       setShowCustomerSearch(false);
                     }}
-                    className="p-3 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer border-b border-gray-100 dark:border-gray-700 last:border-b-0"
+                    className="block w-full text-left p-3 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#75a99c] cursor-pointer border-b border-gray-100 dark:border-gray-700 last:border-b-0"
                   >
-                    <div className="font-medium text-gray-900 dark:text-gray-100">
+                    <span className="block font-medium text-gray-900 dark:text-gray-100">
                       {customer.name}
-                    </div>
-                    <div className="text-sm text-gray-500 dark:text-gray-400">
+                    </span>
+                    <span className="block text-sm text-gray-500 dark:text-gray-400">
                       {customer.phone} • {customer.email}
-                    </div>
+                    </span>
                     {customer.pets.length > 0 && (
-                      <div className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                      <span className="block text-xs text-gray-400 dark:text-gray-500 mt-1">
                         Mascotas: {customer.pets.map(pet => pet.name).join(', ')}
-                      </div>
+                      </span>
                     )}
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -494,10 +500,11 @@ export default function SalesPageClient({}: SalesPageClientProps) {
           {/* Selección de mascota */}
           {selectedCustomer && selectedCustomer.pets.length > 0 && (
             <div className="mt-4">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label htmlFor={`${formId}-mascota`} className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Mascota (opcional)
               </label>
               <select
+                id={`${formId}-mascota`}
                 value={selectedPet}
                 onChange={(e) => setSelectedPet(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:ring-[#75a99c] focus:border-[#75a99c] dark:bg-gray-700 dark:text-gray-100"
@@ -526,6 +533,7 @@ export default function SalesPageClient({}: SalesPageClientProps) {
             <input
               type="text"
               placeholder="Buscar productos o servicios..."
+              aria-label="Buscar productos o servicios"
               value={productQuery}
               onChange={(e) => setProductQuery(e.target.value)}
               onFocus={() => setShowProductSearch(true)}
@@ -537,31 +545,33 @@ export default function SalesPageClient({}: SalesPageClientProps) {
             {showProductSearch && products.length > 0 && (
               <div className="absolute z-10 mt-1 w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-lg max-h-60 overflow-auto">
                 {products.map((product) => (
-                  <div
+                  <button
+                    type="button"
                     key={product.id}
+                    data-testid="sale-product-result"
                     onClick={() => addToCart(product)}
-                    className="p-3 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer border-b border-gray-100 dark:border-gray-700 last:border-b-0"
+                    className="block w-full text-left p-3 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#75a99c] cursor-pointer border-b border-gray-100 dark:border-gray-700 last:border-b-0"
                   >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <div className="font-medium text-gray-900 dark:text-gray-100">
+                    <span className="flex justify-between items-start">
+                      <span className="block">
+                        <span className="block font-medium text-gray-900 dark:text-gray-100">
                           {product.name}
-                        </div>
-                        <div className="text-sm text-gray-500 dark:text-gray-400">
+                        </span>
+                        <span className="block text-sm text-gray-500 dark:text-gray-400">
                           {CATEGORY_LABELS[product.category] || product.category}
                           {product.type === 'product' && ` • Stock: ${product.quantity}`}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="font-medium text-[#75a99c]">
+                        </span>
+                      </span>
+                      <span className="block text-right">
+                        <span className="block font-medium text-[#75a99c]">
                           {formatMoney(product.price ?? 0)}
-                        </div>
-                        <div className="text-xs text-gray-400">
+                        </span>
+                        <span className="block text-xs text-gray-400">
                           {product.type === 'product' ? 'Producto' : 'Servicio'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                        </span>
+                      </span>
+                    </span>
+                  </button>
                 ))}
               </div>
             )}
@@ -599,6 +609,7 @@ export default function SalesPageClient({}: SalesPageClientProps) {
                       type="number"
                       min="0.01"
                       step="0.01"
+                      aria-label={`Cantidad de ${item.description}`}
                       value={item.quantity}
                       onChange={(e) => updateQuantity(index, parseFloat(e.target.value) || 1)}
                       className="w-16 px-2 py-1 text-center border border-gray-300 dark:border-gray-600 rounded focus:ring-[#75a99c] focus:border-[#75a99c] dark:bg-gray-700 dark:text-gray-100"
@@ -609,6 +620,8 @@ export default function SalesPageClient({}: SalesPageClientProps) {
                     </div>
                     
                     <button
+                      type="button"
+                      aria-label={`Quitar ${item.description} del carrito`}
                       onClick={() => removeFromCart(index)}
                       className="text-red-500 hover:text-red-700"
                       data-testid="remove-cart-item"
