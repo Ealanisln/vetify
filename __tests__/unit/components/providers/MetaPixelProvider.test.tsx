@@ -12,11 +12,11 @@ jest.mock('next/navigation', () => ({
 
 const mockLoadMetaPixel = jest.fn(() => true);
 const mockTrackPageView = jest.fn();
-const mockIsPixelLoaded = jest.fn(() => false);
+const mockWasPixelLoadedByApp = jest.fn(() => false);
 jest.mock('@/lib/analytics/meta-pixel', () => ({
   loadMetaPixel: () => mockLoadMetaPixel(),
   trackPageView: () => mockTrackPageView(),
-  isPixelLoaded: () => mockIsPixelLoaded(),
+  wasPixelLoadedByApp: () => mockWasPixelLoadedByApp(),
 }));
 
 let mockTrackingEnabled = true;
@@ -32,7 +32,9 @@ describe('MetaPixelProvider', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockTrackingEnabled = true;
-    mockIsPixelLoaded.mockReturnValue(false);
+    window.sessionStorage.clear();
+    delete window.fbq;
+    mockWasPixelLoadedByApp.mockReturnValue(false);
   });
 
   const renderAt = (pathname: string) => {
@@ -60,7 +62,7 @@ describe('MetaPixelProvider', () => {
   });
 
   it('reloads the page when the pixel is still in memory on arriving at the dashboard', () => {
-    mockIsPixelLoaded.mockReturnValue(true);
+    mockWasPixelLoadedByApp.mockReturnValue(true);
 
     renderAt('/dashboard');
 
@@ -82,12 +84,55 @@ describe('MetaPixelProvider', () => {
 
   it('does nothing when tracking is disabled', () => {
     mockTrackingEnabled = false;
-    mockIsPixelLoaded.mockReturnValue(true);
+    mockWasPixelLoadedByApp.mockReturnValue(true);
 
     renderAt('/dashboard');
     renderAt('/precios');
 
     expect(mockLoadMetaPixel).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  // Review follow-up: the reload must not depend on window.fbq existing.
+  it('does not reload when something else defined fbq (ad blocker stub, extension)', () => {
+    window.fbq = jest.fn() as unknown as typeof window.fbq;
+    mockWasPixelLoadedByApp.mockReturnValue(false);
+
+    renderAt('/dashboard');
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('never reloads twice for the same URL', () => {
+    mockWasPixelLoadedByApp.mockReturnValue(true);
+
+    renderAt('/dashboard/customers').unmount();
+    // Worst case: the reloaded document still claims the pixel is loaded
+    renderAt('/dashboard/customers').unmount();
+    renderAt('/dashboard/customers');
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('can reload again for that URL after a new visit to a page that loads the pixel', () => {
+    mockWasPixelLoadedByApp.mockReturnValue(true);
+
+    renderAt('/dashboard').unmount();
+    renderAt('/precios').unmount();
+    renderAt('/dashboard');
+
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not reload when the one-shot marker cannot be stored', () => {
+    mockWasPixelLoadedByApp.mockReturnValue(true);
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage disabled');
+    });
+
+    renderAt('/dashboard');
+
+    expect(reload).not.toHaveBeenCalled();
+    setItem.mockRestore();
   });
 });

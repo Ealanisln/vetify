@@ -34,6 +34,29 @@ export function getPixelId(): string | null {
 const FBEVENTS_SRC = 'https://connect.facebook.net/en_US/fbevents.js';
 
 /**
+ * Whether loadMetaPixel() injected the pixel in THIS document. Module state,
+ * so it starts false on every page load. `window.fbq` alone proves nothing:
+ * ad blockers and extensions define their own stub.
+ */
+let loadedByApp = false;
+
+export function wasPixelLoadedByApp(): boolean {
+  return loadedByApp && isPixelLoaded();
+}
+
+/** fbevents.js has replaced the queueing stub, so events go out when fired. */
+function isPixelLibraryRunning(): boolean {
+  if (!wasPixelLoadedByApp()) return false;
+  const fbq = window.fbq as unknown as { callMethod?: unknown };
+  return typeof fbq.callMethod === 'function';
+}
+
+/** Test-only: module state does not reset between tests of one file. */
+export function __resetPixelStateForTests(): void {
+  loadedByApp = false;
+}
+
+/**
  * Load the Meta Pixel and initialise the pixel ID, once per document.
  *
  * This is the only place that injects fbevents.js and calls
@@ -54,8 +77,14 @@ export function loadMetaPixel(): boolean {
   }
 
   // Already loaded and initialised in this document
-  if (isPixelLoaded()) {
+  if (wasPixelLoadedByApp()) {
     return true;
+  }
+
+  // An fbq we did not create (ad blocker stub, extension): leave it alone.
+  // Initialising our ID on it or sending it events is not ours to do.
+  if (isPixelLoaded()) {
+    return false;
   }
 
   const pixelId = getPixelId();
@@ -96,6 +125,7 @@ export function loadMetaPixel(): boolean {
       document.head.appendChild(script);
     }
 
+    loadedByApp = true;
     window.fbq?.('init', pixelId);
 
     if (process.env.NODE_ENV === 'development') {
@@ -273,4 +303,83 @@ export function getPixelStatus(): {
     pixelId: getPixelId(),
     isTrackingEnabled: isTrackingEnabled(),
   };
+}
+
+const PIXEL_ENDPOINT = 'https://www.facebook.com/tr';
+
+export type PixelEventsResult = 'sent' | 'timeout' | 'not-loaded';
+
+/**
+ * Wait until the browser has finished the requests that carry the given
+ * events to Meta, so the page can be left without cutting them.
+ *
+ * fbq() has no callback and no promise. What the browser does expose is the
+ * Resource Timing entry of each request once it has finished, including
+ * cross-origin images, fetches and beacons. This watches those entries for
+ * the pixel endpoint and resolves:
+ * - 'sent' when a finished request was seen for every event. A request whose
+ *   URL names another event does not count; one without an event name in the
+ *   URL (parameters sent in a POST body) counts as one event.
+ * - 'timeout' after `timeoutMs`, so a blocked or slow request never traps
+ *   the user on the page.
+ * - 'not-loaded' at once when this app's pixel library is not running
+ *   (tracking disabled, script blocked or still loading): nothing would be
+ *   sent, so there is nothing to wait for.
+ *
+ * Call it BEFORE firing the events and await it after: a request that
+ * finishes before the watcher exists would be missed.
+ */
+export function watchPixelEvents(
+  eventNames: string[],
+  timeoutMs: number = 1500
+): Promise<PixelEventsResult> {
+  if (typeof window === 'undefined' || !isPixelLibraryRunning()) {
+    return Promise.resolve('not-loaded');
+  }
+
+  return new Promise((resolve) => {
+    const pending = [...eventNames];
+    let observer: PerformanceObserver | null = null;
+    let settled = false;
+
+    const finish = (result: PixelEventsResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      observer?.disconnect();
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => finish('timeout'), timeoutMs);
+
+    const account = (url: string) => {
+      if (url !== PIXEL_ENDPOINT && !url.startsWith(`${PIXEL_ENDPOINT}/`) && !url.startsWith(`${PIXEL_ENDPOINT}?`)) {
+        return;
+      }
+
+      let eventName: string | null = null;
+      try {
+        eventName = new URL(url).searchParams.get('ev');
+      } catch {
+        return;
+      }
+
+      // Named: must be one we wait for. Unnamed (POST body): any one of them.
+      const index = eventName === null ? 0 : pending.indexOf(eventName);
+      if (index === -1) return;
+      pending.splice(index, 1);
+
+      if (pending.length === 0) finish('sent');
+    };
+
+    try {
+      observer = new PerformanceObserver((list) => {
+        list.getEntries().forEach((entry) => account(entry.name));
+      });
+      observer.observe({ type: 'resource', buffered: false });
+    } catch {
+      // No Resource Timing here: the timeout above is the only signal left
+      observer = null;
+    }
+  });
 }
