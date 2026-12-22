@@ -1,13 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { isToday } from 'date-fns';
 import {
   MagnifyingGlassIcon,
   TrashIcon,
   PrinterIcon,
   CreditCardIcon,
   UserIcon,
-  LockClosedIcon
+  LockClosedIcon,
+  ExclamationTriangleIcon
 } from '@heroicons/react/24/outline';
 import { CustomerSearchResult, ProductSearchResult, SaleItemForm } from '@/types';
 import { toast } from 'sonner';
@@ -17,6 +20,11 @@ import { useCurrencyCode, useFormatMoney } from '@/components/providers/Currency
 import { calculateTaxBreakdown, formatTaxRateLabel } from '@/lib/tax-utils';
 import { useStaffPermissions } from '@/hooks/useStaffPermissions';
 import { mapSpeciesToSpanish } from '@/lib/utils/pet-enum-mapping';
+import {
+  PAYMENT_METHOD_LABELS,
+  POS_PAYMENT_METHODS,
+  type PosPaymentMethod
+} from '@/components/sales/payment-methods';
 
 interface SalesPageClientProps {
   tenantId: string;
@@ -27,6 +35,15 @@ interface ProcessedSale {
   id: string;
   saleNumber: string;
 }
+
+/**
+ * What the point of sale knows about the cash drawer:
+ * - unknown: not loaded yet, or the request failed (never warn or block on a guess)
+ * - open: a drawer was opened today
+ * - stale: the only open drawers are from a previous day
+ * - closed: no open drawer at all
+ */
+type DrawerStatus = 'unknown' | 'open' | 'stale' | 'closed';
 
 // Traducciones de categorías
 const CATEGORY_LABELS: Record<string, string> = {
@@ -66,6 +83,8 @@ export default function SalesPageClient({}: SalesPageClientProps) {
   const [lastProcessedSale, setLastProcessedSale] = useState<ProcessedSale | null>(null);
   const [showSaleModal, setShowSaleModal] = useState(false);
   const [taxRate, setTaxRate] = useState<number>(0.16);
+  const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>('CASH');
+  const [drawerStatus, setDrawerStatus] = useState<DrawerStatus>('unknown');
 
   const { currentLocation, isAllLocations } = useLocation();
   const { canAccess, isLoading: permissionsLoading } = useStaffPermissions();
@@ -92,6 +111,42 @@ export default function SalesPageClient({}: SalesPageClientProps) {
     };
     fetchTaxRate();
   }, []);
+
+  // Estado de la caja: las ventas en efectivo necesitan una caja abierta.
+  // Se consulta al entrar, al cambiar de ubicación y al volver a la pestaña
+  // (la caja se abre en otra pantalla).
+  const locationIdForDrawer = !isAllLocations && currentLocation?.id ? currentLocation.id : null;
+  const fetchDrawerStatus = useCallback(async () => {
+    try {
+      const locationParam = locationIdForDrawer ? `&locationId=${locationIdForDrawer}` : '';
+      const response = await fetch(`/api/caja?status=OPEN${locationParam}`);
+      if (!response.ok) {
+        setDrawerStatus('unknown');
+        return;
+      }
+      const data = await response.json();
+      const openDrawers: Array<{ openedAt: string }> = data.drawers || [];
+      if (openDrawers.length === 0) {
+        setDrawerStatus('closed');
+      } else if (openDrawers.some((drawer) => isToday(new Date(drawer.openedAt)))) {
+        setDrawerStatus('open');
+      } else {
+        setDrawerStatus('stale');
+      }
+    } catch (error) {
+      console.error('Error loading cash drawer status:', error);
+      setDrawerStatus('unknown');
+    }
+  }, [locationIdForDrawer]);
+
+  useEffect(() => {
+    fetchDrawerStatus();
+    window.addEventListener('focus', fetchDrawerStatus);
+    return () => window.removeEventListener('focus', fetchDrawerStatus);
+  }, [fetchDrawerStatus]);
+
+  // Solo el efectivo pasa por la caja
+  const cashBlockedByClosedDrawer = paymentMethod === 'CASH' && drawerStatus === 'closed';
 
   // Build location query param
   const getLocationParam = () => {
@@ -212,7 +267,7 @@ export default function SalesPageClient({}: SalesPageClientProps) {
         locationId: !isAllLocations && currentLocation?.id ? currentLocation.id : undefined,
         items: cartItems,
         tax,
-        paymentMethod: 'CASH', // Por simplicidad, por ahora solo efectivo
+        paymentMethod,
         amountPaid: total,
         notes: ''
       };
@@ -254,6 +309,8 @@ export default function SalesPageClient({}: SalesPageClientProps) {
       
       // Mostrar error específico para caja cerrada
       if (errorMessage.includes('caja abierta')) {
+        // El servidor manda: refrescar el aviso de caja
+        fetchDrawerStatus();
         toast.error('💰 Caja cerrada', {
           description: errorMessage,
           duration: 6000,
@@ -305,6 +362,54 @@ export default function SalesPageClient({}: SalesPageClientProps) {
               Tu rol actual no tiene permisos para procesar ventas. Solo puedes ver la información.
             </p>
           </div>
+        </div>
+      )}
+
+      {/* Aviso de caja cerrada, antes de armar la venta */}
+      {drawerStatus === 'closed' && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 p-4 border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 rounded-lg"
+          data-testid="drawer-closed-alert"
+        >
+          <ExclamationTriangleIcon className="h-5 w-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <h4 className="font-medium text-amber-800 dark:text-amber-200">La caja está cerrada</h4>
+            <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
+              Para cobrar en efectivo primero hay que abrir la caja. Las ventas con tarjeta o
+              transferencia sí se pueden procesar.
+            </p>
+          </div>
+          <Link
+            href="/dashboard/caja"
+            className="flex-shrink-0 inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-gray-800 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+          >
+            Abrir caja
+          </Link>
+        </div>
+      )}
+
+      {drawerStatus === 'stale' && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 p-4 border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 rounded-lg"
+          data-testid="drawer-stale-alert"
+        >
+          <ExclamationTriangleIcon className="h-5 w-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <h4 className="font-medium text-amber-800 dark:text-amber-200">
+              La caja abierta es de un día anterior
+            </h4>
+            <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
+              Para cobrar en efectivo hoy, cierra esa caja y abre una nueva.
+            </p>
+          </div>
+          <Link
+            href="/dashboard/caja"
+            className="flex-shrink-0 inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-gray-800 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+          >
+            Ir a Caja
+          </Link>
         </div>
       )}
 
@@ -540,11 +645,47 @@ export default function SalesPageClient({}: SalesPageClientProps) {
             </div>
           </div>
 
-          <div className="mt-6 space-y-3">
+          <div className="mt-6">
+            <label
+              htmlFor="sale-payment-method"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
+            >
+              Forma de pago
+            </label>
+            <select
+              id="sale-payment-method"
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value as PosPaymentMethod)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:ring-[#75a99c] focus:border-[#75a99c] bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              data-testid="payment-method-select"
+            >
+              {POS_PAYMENT_METHODS.map((method) => (
+                <option key={method} value={method}>
+                  {PAYMENT_METHOD_LABELS[method]}
+                </option>
+              ))}
+            </select>
+            {cashBlockedByClosedDrawer && (
+              <p className="mt-2 text-sm text-amber-700 dark:text-amber-300" data-testid="cash-needs-drawer-hint">
+                Abre la caja para cobrar en efectivo, o elige otra forma de pago.{' '}
+                <Link href="/dashboard/caja" className="font-medium underline">
+                  Ir a Caja
+                </Link>
+              </p>
+            )}
+          </div>
+
+          <div className="mt-4 space-y-3">
             <button
               onClick={processSale}
-              disabled={(!selectedCustomer && !isGeneralSale) || cartItems.length === 0 || isProcessing || !canProcessSales}
-              title={!canProcessSales ? 'No tienes permisos para procesar ventas' : undefined}
+              disabled={(!selectedCustomer && !isGeneralSale) || cartItems.length === 0 || isProcessing || !canProcessSales || cashBlockedByClosedDrawer}
+              title={
+                !canProcessSales
+                  ? 'No tienes permisos para procesar ventas'
+                  : cashBlockedByClosedDrawer
+                    ? 'Abre la caja para cobrar en efectivo'
+                    : undefined
+              }
               className="w-full flex items-center justify-center px-4 py-2 border border-transparent rounded-md shadow-sm text-white bg-[#75a99c] hover:bg-[#5b9788] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#75a99c] disabled:opacity-50 disabled:cursor-not-allowed"
               data-testid="process-sale-button"
             >
