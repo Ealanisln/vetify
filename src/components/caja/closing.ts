@@ -1,3 +1,5 @@
+import { DEFAULT_CURRENCY, formatMoney } from '@/lib/currency';
+
 export type ClosingDifferenceKind = 'exact' | 'surplus' | 'shortage';
 
 export interface ClosingDifference {
@@ -29,14 +31,21 @@ export function getClosingDifference(expected: number, counted: number): Closing
   };
 }
 
-export function formatCajaAmount(value: number): string {
-  return `$${value.toLocaleString('es-MX', { maximumFractionDigits: 2 })}`;
+/**
+ * Caja amounts use the app's money formatter, with the decimals of the
+ * clinic's currency: "$1,190.00", the same as Inventory and the ticket.
+ */
+export function formatCajaAmount(value: number, currencyCode: string = DEFAULT_CURRENCY): string {
+  return formatMoney(value, currencyCode);
 }
 
-/** "Faltante de $28", "Sobrante de $22" or "Sin diferencia" */
-export function formatClosingDifference(difference: ClosingDifference): string {
+/** "Faltante de $28.00", "Sobrante de $22.00" or "Sin diferencia" */
+export function formatClosingDifference(
+  difference: ClosingDifference,
+  currencyCode: string = DEFAULT_CURRENCY
+): string {
   if (difference.kind === 'exact') return CLOSING_DIFFERENCE_LABELS.exact;
-  return `${CLOSING_DIFFERENCE_LABELS[difference.kind]} de ${formatCajaAmount(difference.amount)}`;
+  return `${CLOSING_DIFFERENCE_LABELS[difference.kind]} de ${formatCajaAmount(difference.amount, currencyCode)}`;
 }
 
 export interface ClosureSummaryData {
