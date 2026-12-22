@@ -280,6 +280,112 @@ describe('createSale', () => {
       });
     });
   });
+
+  describe('stock validation (#313)', () => {
+    it('rejects selling more units than there are in stock and writes nothing', async () => {
+      const { stock } = setupDatabase({
+        stock: [{ id: 'item-1', tenantId: TENANT_ID, name: 'Vacuna antirrábica', quantity: 3 }],
+      });
+
+      const attempt = createSale(
+        TENANT_ID,
+        USER_ID,
+        saleInput({ items: [productLine({ quantity: 10, total: 1000 })], amountPaid: 1000 })
+      );
+
+      await expect(attempt).rejects.toBeInstanceOf(SaleValidationError);
+      await expect(attempt).rejects.toMatchObject({
+        code: 'INSUFFICIENT_STOCK',
+        message: 'Stock insuficiente para "Vacuna antirrábica": hay 3 disponibles y se intentan vender 10.',
+      });
+      expect(stock[0].quantity).toBe(3);
+      expect(prismaMock.sale.create).not.toHaveBeenCalled();
+      expect(prismaMock.inventoryItem.updateMany).not.toHaveBeenCalled();
+      expect(prismaMock.inventoryItem.update).not.toHaveBeenCalled();
+      expect(prismaMock.cashTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('adds up the lines of the same product before comparing with the stock', async () => {
+      setupDatabase({
+        stock: [{ id: 'item-1', tenantId: TENANT_ID, name: 'Vacuna antirrábica', quantity: 3 }],
+      });
+
+      const attempt = createSale(
+        TENANT_ID,
+        USER_ID,
+        saleInput({ items: [productLine({ quantity: 2 }), productLine({ quantity: 2 })] })
+      );
+
+      await expect(attempt).rejects.toMatchObject({
+        code: 'INSUFFICIENT_STOCK',
+        message: expect.stringContaining('hay 3 disponibles y se intentan vender 4'),
+      });
+      expect(prismaMock.sale.create).not.toHaveBeenCalled();
+    });
+
+    it('sells exactly the remaining stock and leaves it at zero', async () => {
+      const { stock } = setupDatabase({
+        stock: [{ id: 'item-1', tenantId: TENANT_ID, name: 'Vacuna antirrábica', quantity: 3 }],
+      });
+
+      await createSale(
+        TENANT_ID,
+        USER_ID,
+        saleInput({ items: [productLine({ quantity: 3, total: 300 })], amountPaid: 300 })
+      );
+
+      expect(stock[0].quantity).toBe(0);
+      expect(prismaMock.inventoryItem.updateMany).toHaveBeenCalledWith({
+        where: { id: 'item-1', tenantId: TENANT_ID, quantity: { gte: 3 } },
+        data: { quantity: { decrement: 3 } },
+      });
+      expect(prismaMock.inventoryMovement.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ itemId: 'item-1', type: 'SALE_OUT', quantity: -3 }),
+      });
+    });
+
+    it('rejects the sale when the stock runs out between the check and the discount', async () => {
+      setupDatabase({
+        stock: [{ id: 'item-1', tenantId: TENANT_ID, name: 'Vacuna antirrábica', quantity: 3 }],
+      });
+      // Another sale takes the units after this one validated them.
+      prismaMock.inventoryItem.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        createSale(TENANT_ID, USER_ID, saleInput({ items: [productLine({ quantity: 3 })] }))
+      ).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
+      expect(prismaMock.inventoryMovement.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a product that does not belong to the clinic', async () => {
+      setupDatabase({
+        stock: [{ id: 'item-1', tenantId: 'another-tenant', name: 'Ajeno', quantity: 50 }],
+      });
+
+      await expect(createSale(TENANT_ID, USER_ID, saleInput())).rejects.toMatchObject({
+        code: 'PRODUCT_NOT_FOUND',
+      });
+      expect(prismaMock.sale.create).not.toHaveBeenCalled();
+    });
+
+    it.each([0, -2, Number.NaN])('rejects a line with quantity %p', async (quantity) => {
+      setupDatabase();
+
+      await expect(
+        createSale(TENANT_ID, USER_ID, saleInput({ items: [productLine({ quantity })] }))
+      ).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+      expect(prismaMock.sale.create).not.toHaveBeenCalled();
+    });
+
+    it('does not check stock for services', async () => {
+      setupDatabase({ stock: [] });
+
+      await expect(
+        createSale(TENANT_ID, USER_ID, saleInput({ items: [serviceLine()], amountPaid: 300 }))
+      ).resolves.toBeDefined();
+      expect(prismaMock.inventoryItem.updateMany).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('getSalesStats (#312)', () => {

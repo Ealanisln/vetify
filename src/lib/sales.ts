@@ -5,7 +5,11 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { clinicDayRange, clinicToday } from './clinic-timezone';
 import { getTenantTimeZone } from './tenant-timezone';
 
-export type SaleValidationCode = 'NO_OPEN_DRAWER';
+export type SaleValidationCode =
+  | 'NO_OPEN_DRAWER'
+  | 'INVALID_QUANTITY'
+  | 'PRODUCT_NOT_FOUND'
+  | 'INSUFFICIENT_STOCK';
 
 /**
  * A sale the clinic can fix by itself (open the drawer, adjust the cart).
@@ -176,6 +180,15 @@ function formatSaleNumber(instant: Date, timeZone: string): string {
   return formatInTimeZone(instant, timeZone, 'yyyyMMdd-HHmmssSSS');
 }
 
+/** Cantidad sin ceros de relleno: 3, 2.5 */
+function formatQuantity(quantity: number): string {
+  return String(Math.round(quantity * 100) / 100);
+}
+
+function insufficientStockMessage(name: string, available: number, requested: number): string {
+  return `Stock insuficiente para "${name}": hay ${formatQuantity(available)} disponibles y se intentan vender ${formatQuantity(requested)}.`;
+}
+
 /**
  * Crear nueva venta
  * Nota: Los precios de los items YA incluyen IVA (cumplimiento ley mexicana)
@@ -197,9 +210,59 @@ export async function createSale(
   // Total = subtotal - descuento (NO sumamos tax porque ya está incluido en precios)
   const total = subtotal - discount;
 
+  // Una cantidad en cero o negativa sumaría stock y restaría del total
+  for (const item of saleData.items) {
+    if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+      throw new SaleValidationError(
+        'INVALID_QUANTITY',
+        `La cantidad de "${item.description}" debe ser mayor a cero.`
+      );
+    }
+  }
+
+  // Unidades pedidas por producto (el carrito puede traer el mismo producto en varias líneas)
+  const requestedByProduct = new Map<string, { quantity: number; description: string }>();
+  for (const item of saleData.items) {
+    if (item.type === 'product' && item.itemId) {
+      const previous = requestedByProduct.get(item.itemId);
+      requestedByProduct.set(item.itemId, {
+        quantity: (previous?.quantity ?? 0) + item.quantity,
+        description: previous?.description ?? item.description
+      });
+    }
+  }
+
   const timeZone = await getTenantTimeZone(tenantId);
 
   const sale = await prisma.$transaction(async (tx) => {
+    // No vender más de lo que hay: se valida antes de escribir nada
+    if (requestedByProduct.size > 0) {
+      const stockItems = await tx.inventoryItem.findMany({
+        where: { id: { in: [...requestedByProduct.keys()] }, tenantId },
+        select: { id: true, name: true, quantity: true }
+      });
+      const stockById = new Map(stockItems.map(stockItem => [stockItem.id, stockItem]));
+      const shortages: string[] = [];
+
+      for (const [itemId, requested] of requestedByProduct) {
+        const stockItem = stockById.get(itemId);
+        if (!stockItem) {
+          throw new SaleValidationError(
+            'PRODUCT_NOT_FOUND',
+            `El producto "${requested.description}" ya no está en el inventario. Quítalo del carrito e intenta de nuevo.`
+          );
+        }
+        const available = Number(stockItem.quantity);
+        if (requested.quantity > available) {
+          shortages.push(insufficientStockMessage(stockItem.name, available, requested.quantity));
+        }
+      }
+
+      if (shortages.length > 0) {
+        throw new SaleValidationError('INSUFFICIENT_STOCK', shortages.join(' '));
+      }
+    }
+
     const saleNumber = formatSaleNumber(new Date(), timeZone);
 
     // Caja abierta de la ubicación y su turno activo. La venta en efectivo se
@@ -275,12 +338,26 @@ export async function createSale(
 
       // Si es un producto, descontar del inventario
       if (item.type === 'product' && item.itemId) {
-        await tx.inventoryItem.update({
-          where: { id: item.itemId },
+        // Descuento condicionado a que siga habiendo existencia: si otra venta
+        // se llevó las unidades entre la validación y este punto, no descuenta
+        // nada y la transacción completa se revierte.
+        const discounted = await tx.inventoryItem.updateMany({
+          where: {
+            id: item.itemId,
+            tenantId,
+            quantity: { gte: item.quantity }
+          },
           data: {
             quantity: { decrement: item.quantity }
           }
         });
+
+        if (discounted.count === 0) {
+          throw new SaleValidationError(
+            'INSUFFICIENT_STOCK',
+            `Stock insuficiente para "${item.description}": las existencias cambiaron mientras se procesaba la venta. Revisa el carrito e intenta de nuevo.`
+          );
+        }
 
         // Registrar movimiento de inventario
         await tx.inventoryMovement.create({
