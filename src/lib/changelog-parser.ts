@@ -113,7 +113,7 @@ function parseCategoryItems(content: string): string[] {
     else if (line.match(/^\s+- /)) {
       // Append to current item as sub-point
       const subItem = trimmed.slice(2);
-      currentItem += ` | ${subItem}`;
+      currentItem += `${SUB_ITEM_SEPARATOR}${subItem}`;
     }
   }
 
@@ -123,6 +123,80 @@ function parseCategoryItems(content: string): string[] {
   }
 
   return items;
+}
+
+const SUB_ITEM_SEPARATOR = ' | ';
+
+/**
+ * Split an item into its text and its nested sub-items. parseChangelog joins
+ * them with " | "; the same characters inside a code span (`string | null`)
+ * belong to the text and do not start a sub-item.
+ */
+export function splitChangelogItem(item: string): { text: string; subItems: string[] } {
+  const parts: string[] = [];
+  let current = '';
+  let inCode = false;
+
+  for (let i = 0; i < item.length; i++) {
+    if (item[i] === '`') inCode = !inCode;
+
+    if (!inCode && item.startsWith(SUB_ITEM_SEPARATOR, i)) {
+      parts.push(current);
+      current = '';
+      i += SUB_ITEM_SEPARATOR.length - 1;
+    } else {
+      current += item[i];
+    }
+  }
+  parts.push(current);
+
+  return { text: parts[0], subItems: parts.slice(1) };
+}
+
+/**
+ * A run of text inside a changelog item, with the inline markdown already
+ * interpreted. The markers themselves are never part of `text`.
+ */
+export interface InlineSegment {
+  text: string;
+  bold?: boolean;
+  code?: boolean;
+  href?: string;
+}
+
+// Leftmost match wins, so asterisks inside a code span are never read as bold.
+// Links only match http(s) targets; anything else stays as plain text.
+const INLINE_PATTERN =
+  /`([^`]+)`|\*\*(?=\S)(.+?)(?<=\S)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+
+/**
+ * Split a changelog item into segments for **bold**, `code` and [links](url).
+ * Unbalanced markers are left as written.
+ */
+export function parseInlineMarkdown(text: string, inherited: { bold?: boolean } = {}): InlineSegment[] {
+  const segments: InlineSegment[] = [];
+  const plain = (value: string) => {
+    if (value) segments.push({ text: value, ...inherited });
+  };
+
+  let lastIndex = 0;
+  for (const match of text.matchAll(INLINE_PATTERN)) {
+    const [whole, code, bold, linkText, href] = match;
+    plain(text.slice(lastIndex, match.index));
+
+    if (code !== undefined) {
+      segments.push({ text: code, ...inherited, code: true });
+    } else if (bold !== undefined) {
+      segments.push(...parseInlineMarkdown(bold, { ...inherited, bold: true }));
+    } else {
+      segments.push({ text: linkText, ...inherited, href });
+    }
+
+    lastIndex = match.index + whole.length;
+  }
+  plain(text.slice(lastIndex));
+
+  return segments;
 }
 
 /**
