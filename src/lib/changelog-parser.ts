@@ -249,7 +249,7 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
 ### Cambiado
 - **Cierre de caja.** Al capturar el conteo se ve el faltante o el sobrante, se pide confirmación cuando hay diferencia y el resumen del cierre queda a la vista.
-- **Una caja abierta por ubicación.** Para abrir otra caja en la misma ubicación hay que cerrar la anterior, así cada cierre cuenta solo su propio efectivo.
+- **Una caja abierta por ubicación.** Para abrir otra caja en la misma ubicación hay que cerrar la anterior, así cada cierre cuenta solo su propio efectivo. La página de precios y el menú del panel ahora dicen "Una caja por sucursal" en el plan Profesional.
 - **Aviso de caja cerrada.** Punto de Venta avisa desde el inicio que la caja está cerrada y ofrece abrirla.
 - **Medición de anuncios solo en páginas públicas.** El panel y las páginas públicas de las clínicas ya no cargan el píxel de Meta.
 - **Calendario en español.** El calendario de Citas empieza en lunes y sus textos están en español.

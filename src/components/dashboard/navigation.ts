@@ -24,7 +24,7 @@ export const DASHBOARD_NAVIGATION: DashboardNavigationItem[] = [
   { name: 'Mascotas', href: '/dashboard/pets', feature: 'pets' },
   { name: 'Ubicaciones', href: '/dashboard/locations', feature: 'locations' },
   { name: 'Punto de Venta', href: '/dashboard/sales', feature: 'sales' },
-  { name: 'Caja', href: '/dashboard/caja', feature: 'sales', isPro: true, proTooltip: 'Múltiples cajas en Plan Profesional' },
+  { name: 'Caja', href: '/dashboard/caja', feature: 'sales', isPro: true, proTooltip: 'Una caja por sucursal en Plan Profesional' },
   { name: 'Inventario', href: '/dashboard/inventory', feature: 'inventory', isPro: true, proTooltip: 'Análisis avanzado en Plan Profesional' },
   { name: 'Historia Clínica', href: '/dashboard/medical-history', feature: 'medical' },
   { name: 'Citas', href: '/dashboard/appointments', feature: 'appointments' },
