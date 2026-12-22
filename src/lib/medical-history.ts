@@ -10,6 +10,14 @@ export class MedicalHistoryInputError extends Error {
   }
 }
 
+/**
+ * Vital-signs entries share the MedicalHistory table but are not
+ * consultations. The consultation list, its search and its counters all use
+ * this filter so "Total Consultas" matches the rows listed under it. They
+ * stay visible on the pet's own record (getPetMedicalHistory).
+ */
+const CONSULTATIONS_ONLY = { reasonForVisit: { not: VITAL_SIGNS_REASON } };
+
 type PrescriptionInput = NonNullable<MedicalHistoryFormData['prescriptions']>[number];
 
 function prescriptionLine(prescription: PrescriptionInput, name: string): string | null {
@@ -205,7 +213,7 @@ export async function getRecentMedicalHistories(
   limit: number = 10
 ): Promise<MedicalHistoryWithDetails[]> {
   const histories = await prisma.medicalHistory.findMany({
-    where: { tenantId },
+    where: { tenantId, ...CONSULTATIONS_ONLY },
     include: {
       pet: {
         include: {
@@ -281,6 +289,7 @@ export async function searchMedicalHistories(
 
   const where = {
     tenantId,
+    ...CONSULTATIONS_ONLY,
     ...(petId && { petId }),
     OR: [
       { reasonForVisit: { contains: query, mode: 'insensitive' as const } },
@@ -369,8 +378,7 @@ export async function getMedicalHistoryStats(tenantId: string) {
 
   const nextMonth = new Date(thisMonth.getFullYear(), thisMonth.getMonth() + 1, 1);
 
-  // Vital-signs entries are not consultations
-  const notVitals = { reasonForVisit: { not: VITAL_SIGNS_REASON } };
+  const notVitals = CONSULTATIONS_ONLY;
 
   const [monthConsultations, totalConsultations, uniquePetsGroups, commonDiagnosesRaw] = await Promise.all([
     // Consultas del mes

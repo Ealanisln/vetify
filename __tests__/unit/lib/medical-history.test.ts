@@ -38,6 +38,7 @@ import {
   updateMedicalHistory,
   deleteMedicalHistory,
   searchMedicalHistories,
+  getMedicalHistoryStats,
   getCommonDiagnoses,
   getCommonTreatments,
 } from '@/lib/medical-history';
@@ -321,11 +322,26 @@ describe('medical-history.ts', () => {
 
       expect(result).toEqual(mockHistories);
       expect(prisma.medicalHistory.findMany).toHaveBeenCalledWith({
-        where: { tenantId: testTenantId },
+        where: { tenantId: testTenantId, reasonForVisit: { not: 'Registro de Signos Vitales' } },
         include: expect.any(Object),
         orderBy: { visitDate: 'desc' },
         take: 10,
       });
+    });
+
+    // #305: "Total Consultas" leaves vital-signs rows out, so the list under it must too
+    it('lists the same rows "Total Consultas" counts: no vital-signs entries', async () => {
+      jest.mocked(prisma.medicalHistory.findMany).mockResolvedValue([] as never);
+      jest.mocked(prisma.medicalHistory.count).mockResolvedValue(0);
+      jest.mocked(prisma.medicalHistory.groupBy).mockResolvedValue([] as never);
+
+      await getRecentMedicalHistories(testTenantId);
+      await getMedicalHistoryStats(testTenantId);
+
+      const listWhere = jest.mocked(prisma.medicalHistory.findMany).mock.calls[0][0]!.where;
+      // Second count of the stats: the total, with no date range
+      const totalWhere = jest.mocked(prisma.medicalHistory.count).mock.calls[1][0]!.where;
+      expect(listWhere).toEqual(totalWhere);
     });
 
     it('should respect custom limit', async () => {
@@ -455,6 +471,18 @@ describe('medical-history.ts', () => {
       const findCall = jest.mocked(prisma.medicalHistory.findMany).mock.calls[0][0];
       expect(findCall.where.OR).toBeDefined();
       expect(findCall.where.OR).toHaveLength(6); // reasonForVisit, diagnosis, treatment, notes, pet.name, pet.customer.name
+    });
+
+    it('leaves vital-signs entries out of the search, like the list and the counter (#305)', async () => {
+      jest.mocked(prisma.medicalHistory.findMany).mockResolvedValue([] as never);
+      jest.mocked(prisma.medicalHistory.count).mockResolvedValue(0);
+
+      await searchMedicalHistories(testTenantId, 'signos');
+
+      const findWhere = jest.mocked(prisma.medicalHistory.findMany).mock.calls[0][0]!.where as { reasonForVisit?: unknown };
+      const countWhere = jest.mocked(prisma.medicalHistory.count).mock.calls[0][0]!.where as { reasonForVisit?: unknown };
+      expect(findWhere.reasonForVisit).toEqual({ not: 'Registro de Signos Vitales' });
+      expect(countWhere).toEqual(findWhere);
     });
 
     it('should return empty results for short query (less than 2 chars)', async () => {
