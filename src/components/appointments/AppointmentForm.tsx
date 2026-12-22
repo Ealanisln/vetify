@@ -198,6 +198,10 @@ export function AppointmentForm({
     setTimeChosen(false);
   };
 
+  // Slots of today that already went by are not "occupied"
+  const pastSlotCount = availability?.pastCount ?? 0;
+  const dayIsOver = pastSlotCount > 0 && availability?.occupiedCount === 0;
+
   // Derived from the props, not from availablePets, which lags one render behind
   const customerHasNoPets =
     !!selectedCustomer && !pets.some((pet) => pet.customerId === selectedCustomer);
@@ -448,12 +452,19 @@ export function AppointmentForm({
               ) : (
                 <div className="text-center py-8 px-4">
                   <AlertCircle className="h-12 w-12 text-amber-500 mx-auto mb-3" />
-                  <p className="text-sm text-gray-600 dark:text-gray-300 mb-2">No hay horarios disponibles para esta fecha</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Intenta seleccionar otra fecha o revisa la configuración de horarios</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-300 mb-2">
+                    {dayIsOver ? 'Los horarios de hoy ya pasaron' : 'No hay horarios disponibles para esta fecha'}
+                  </p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {dayIsOver
+                      ? 'Selecciona otra fecha para agendar la cita'
+                      : 'Intenta seleccionar otra fecha o revisa la configuración de horarios'}
+                  </p>
                   {availability && (
                     <div className="mt-3 text-xs text-gray-400 dark:text-gray-500">
                       <p>• Horarios configurados: {availability.totalSlots} espacios</p>
                       <p>• Ocupados: {availability.occupiedCount}</p>
+                      {pastSlotCount > 0 && <p>• Ya pasaron: {pastSlotCount}</p>}
                     </div>
                   )}
                 </div>

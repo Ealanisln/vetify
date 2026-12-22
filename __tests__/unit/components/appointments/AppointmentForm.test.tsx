@@ -5,7 +5,7 @@ import { AppointmentForm } from '../../../../src/components/appointments/Appoint
 
 // Slots as the API returns them: absolute instants plus clinic-time labels.
 // 2024-01-15 in America/Mexico_City (UTC-6): 09:00 local = 15:00Z.
-const mockAvailability = {
+const mockAvailability: Record<string, unknown> = {
   timeZone: 'America/Mexico_City',
   availableSlots: [
     { dateTime: '2024-01-15T15:00:00.000Z', time: '09:00', period: 'morning' },
@@ -243,6 +243,44 @@ describe('AppointmentForm Component', () => {
 
       // Pet selection should be reset since there are multiple pets
       expect(petSelect).toHaveValue('');
+    });
+  });
+
+  // #305: for a day that is over the form said "Ocupados: 36"
+  describe('Day without free slots', () => {
+    const original = { ...mockAvailability };
+    afterEach(() => Object.assign(mockAvailability, original));
+
+    it('says the slots already passed instead of calling them occupied', () => {
+      Object.assign(mockAvailability, {
+        availableSlots: [],
+        totalSlots: 36,
+        availableCount: 0,
+        occupiedCount: 0,
+        pastCount: 36,
+      });
+
+      render(<AppointmentForm {...defaultProps} />);
+
+      expect(screen.getByText('Los horarios de hoy ya pasaron')).toBeInTheDocument();
+      expect(screen.getByText(/Ya pasaron: 36/)).toBeInTheDocument();
+      expect(screen.getByText(/Ocupados: 0/)).toBeInTheDocument();
+    });
+
+    it('keeps the generic message when the day is full of appointments', () => {
+      Object.assign(mockAvailability, {
+        availableSlots: [],
+        totalSlots: 36,
+        availableCount: 0,
+        occupiedCount: 30,
+        pastCount: 6,
+      });
+
+      render(<AppointmentForm {...defaultProps} />);
+
+      expect(screen.getByText('No hay horarios disponibles para esta fecha')).toBeInTheDocument();
+      expect(screen.getByText(/Ocupados: 30/)).toBeInTheDocument();
+      expect(screen.getByText(/Ya pasaron: 6/)).toBeInTheDocument();
     });
   });
 

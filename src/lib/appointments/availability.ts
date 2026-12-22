@@ -140,6 +140,17 @@ export function filterAvailableSlots(
   });
 }
 
+/**
+ * How many slots already went by: those starting at/before `notBefore`, the
+ * same rule filterAvailableSlots uses to hide them. They are not bookable,
+ * but they are not occupied either.
+ */
+export function countPastSlots(slots: TimeSlot[], notBefore?: Date): number {
+  if (!notBefore) return 0;
+  const limit = notBefore.getTime();
+  return slots.filter((slot) => slot.dateTime.getTime() <= limit).length;
+}
+
 function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
