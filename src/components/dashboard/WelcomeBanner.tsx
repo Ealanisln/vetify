@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card } from '../ui/card';
@@ -89,38 +89,29 @@ export function WelcomeBanner({ tenant, showFirstPetCta = true }: WelcomeBannerP
     searchParams.get('success') === 'subscription_created' && !!searchParams.get('plan');
   const isTrialWelcome = !isSubscriptionWelcome && searchParams.get('welcome') === '1';
 
-  // Determine if we should show the banner
-  const checkShouldShow = useCallback(() => {
-    if (!isSubscriptionWelcome && !isTrialWelcome) {
-      return false;
-    }
-
-    // Check localStorage to ensure we only show once (with expiry support)
-    const storageKey = isTrialWelcome
+  // The banner shows once per clinic. The "already shown" key is written when
+  // the banner actually appears, not on mount: a page that goes away right
+  // after mounting (a reload, a fast navigation) must not use up the only
+  // showing of the post-signup greeting.
+  const storageKey = !isSubscriptionWelcome && !isTrialWelcome
+    ? null
+    : isTrialWelcome
       ? `${getWelcomeBannerKey(tenant.id)}-trial`
       : getWelcomeBannerKey(tenant.id);
-    const hasBeenShown = getWithExpiry<boolean>(storageKey);
 
-    if (hasBeenShown) {
-      return false;
-    }
-
-    // Mark as shown in localStorage (no expiry - persists until plan change)
-    setWithExpiry(storageKey, true, Number.MAX_SAFE_INTEGER);
-    return true;
-  }, [isSubscriptionWelcome, isTrialWelcome, tenant.id]);
-
-  // Show banner on mount if conditions are met
   useEffect(() => {
-    const shouldShow = checkShouldShow();
-    if (shouldShow) {
-      // Small delay for smooth entrance animation
-      const timer = setTimeout(() => {
-        setIsVisible(true);
-      }, ANIMATION_DURATION_SHORT);
-      return () => clearTimeout(timer);
+    if (!storageKey || getWithExpiry<boolean>(storageKey)) {
+      return;
     }
-  }, [checkShouldShow]);
+
+    // Small delay for smooth entrance animation
+    const timer = setTimeout(() => {
+      // Mark as shown in localStorage (no expiry - persists until plan change)
+      setWithExpiry(storageKey, true, Number.MAX_SAFE_INTEGER);
+      setIsVisible(true);
+    }, ANIMATION_DURATION_SHORT);
+    return () => clearTimeout(timer);
+  }, [storageKey]);
 
   const handleClose = () => {
     setIsClosing(true);
