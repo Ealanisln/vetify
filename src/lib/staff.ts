@@ -1,5 +1,6 @@
 import { prisma } from './prisma';
 import { z } from 'zod';
+import { getTenantOwnerId } from './db/queries/users';
 
 // Type definitions
 type StaffWhereInput = {
@@ -77,6 +78,32 @@ export type CreateStaffData = z.infer<typeof createStaffSchema>;
 export type UpdateStaffData = z.infer<typeof updateStaffSchema>;
 export type StaffFilters = z.infer<typeof staffFiltersSchema>;
 
+export interface StaffMutationOptions {
+  /** The signed-in user making the change. */
+  actorUserId?: string;
+}
+
+/**
+ * Removing or deactivating a staff row takes away that person's access to
+ * the clinic, so two rows are protected: the owner's (nobody could undo it
+ * for them) and the acting user's own.
+ */
+async function assertStaffCanLoseAccess(
+  tenantId: string,
+  staff: { userId: string | null },
+  options: StaffMutationOptions
+) {
+  if (!staff.userId) return;
+
+  if (options.actorUserId && staff.userId === options.actorUserId) {
+    throw new Error('No puedes desactivar ni eliminar tu propio registro de personal');
+  }
+
+  if ((await getTenantOwnerId(tenantId)) === staff.userId) {
+    throw new Error('No se puede desactivar ni eliminar al propietario de la clínica');
+  }
+}
+
 // Staff service functions
 export async function createStaff(tenantId: string, data: CreateStaffData) {
   // Check if email already exists for this tenant
@@ -85,12 +112,19 @@ export async function createStaff(tenantId: string, data: CreateStaffData) {
       where: {
         tenantId,
         email: data.email,
-        isActive: true
       }
     });
 
-    if (existingStaff) {
+    if (existingStaff?.isActive) {
       throw new Error('Ya existe un miembro del personal con este email');
+    }
+
+    // Staff.email is unique: a second row with it cannot be created. The
+    // way back for a deactivated member is to reactivate their row.
+    if (existingStaff) {
+      throw new Error(
+        'Este email pertenece a un miembro del personal desactivado. Reactívalo desde su ficha en lugar de crear uno nuevo.'
+      );
     }
   }
 
@@ -278,7 +312,12 @@ export async function getStaffById(tenantId: string, staffId: string) {
   return staff;
 }
 
-export async function updateStaff(tenantId: string, staffId: string, data: UpdateStaffData) {
+export async function updateStaff(
+  tenantId: string,
+  staffId: string,
+  data: UpdateStaffData,
+  options: StaffMutationOptions = {}
+) {
   // Check if staff exists and belongs to tenant
   const existingStaff = await prisma.staff.findFirst({
     where: {
@@ -289,6 +328,10 @@ export async function updateStaff(tenantId: string, staffId: string, data: Updat
 
   if (!existingStaff) {
     throw new Error('Personal no encontrado');
+  }
+
+  if (data.isActive === false) {
+    await assertStaffCanLoseAccess(tenantId, existingStaff, options);
   }
 
   // Check if email is being updated and if it conflicts with another staff member
@@ -328,7 +371,11 @@ export async function updateStaff(tenantId: string, staffId: string, data: Updat
   return updatedStaff;
 }
 
-export async function deleteStaff(tenantId: string, staffId: string) {
+export async function deleteStaff(
+  tenantId: string,
+  staffId: string,
+  options: StaffMutationOptions = {}
+) {
   // Check if staff exists and belongs to tenant
   const existingStaff = await prisma.staff.findFirst({
     where: {
@@ -340,6 +387,8 @@ export async function deleteStaff(tenantId: string, staffId: string) {
   if (!existingStaff) {
     throw new Error('Personal no encontrado');
   }
+
+  await assertStaffCanLoseAccess(tenantId, existingStaff, options);
 
   // Check if staff has any related records
   const relatedRecords = await prisma.staff.findUnique({
@@ -371,9 +420,25 @@ export async function deleteStaff(tenantId: string, staffId: string) {
     });
     return { staff: updatedStaff, isHardDelete: false };
   } else {
-    // Hard delete if no related records
-    await prisma.staff.delete({
-      where: { id: staffId }
+    // Hard delete if no related records. The person's account must leave
+    // the clinic with the row: a user linked to a clinic without a staff
+    // row is how its owner looks.
+    const linkedUserId = existingStaff.userId;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.staff.delete({
+        where: { id: staffId }
+      });
+
+      if (linkedUserId) {
+        await tx.userRole.deleteMany({
+          where: { userId: linkedUserId, role: { tenantId } }
+        });
+        await tx.user.updateMany({
+          where: { id: linkedUserId, tenantId },
+          data: { tenantId: null }
+        });
+      }
     });
     return { staff: null, isHardDelete: true };
   }

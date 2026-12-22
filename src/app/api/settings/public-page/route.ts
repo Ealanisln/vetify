@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // Schema for public page settings validation
 const publicPageSettingsSchema = z.object({
@@ -65,6 +66,7 @@ export async function GET() {
 
     return NextResponse.json({ data: tenantData });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching public page settings:', error);
     return NextResponse.json(
       { error: 'Error al obtener la configuración' },
@@ -135,6 +137,7 @@ export async function PUT(request: Request) {
       message: 'Configuración guardada exitosamente'
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error updating public page settings:', error);
     return NextResponse.json(
       { error: 'Error al guardar la configuración' },

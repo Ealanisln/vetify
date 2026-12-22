@@ -5,6 +5,7 @@ import {
   createVaccinationSchedule,
   createDewormingSchedule
 } from '../../../../lib/treatment-reminders';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error processing treatment reminders:', error);
     
     if (error instanceof Error) {

@@ -28,6 +28,9 @@ jest.mock('@/lib/prisma', () => {
 jest.mock('stripe', () => {
   return jest.fn().mockImplementation(() => ({
     products: { retrieve: jest.fn().mockResolvedValue({ id: 'prod_test' }) },
+    // Before cancelling, the sync asks Stripe whether the customer has another
+    // live subscription. None here: these are genuine cancellations.
+    subscriptions: { list: jest.fn().mockResolvedValue({ data: [] }) },
   }));
 });
 

@@ -4,6 +4,7 @@ import {
   sendLowStockAlertNow,
   checkAllTenantsInventory,
 } from '@/lib/email/inventory-alerts';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 /**
  * POST /api/inventory/alerts
@@ -31,6 +32,7 @@ export async function POST() {
       { status: 400 }
     );
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[INVENTORY_ALERTS] Error:', error);
     return NextResponse.json(
       {

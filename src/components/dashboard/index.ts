@@ -7,4 +7,5 @@ export { UpcomingAppointmentsCard } from './UpcomingAppointmentsCard';
 export { SubscriptionNotifications } from './SubscriptionNotifications';
 export { WelcomeBanner } from './WelcomeBanner';
 export { FirstRunCard } from './FirstRunCard';
+export { PendingBookingRequestsCard } from './PendingBookingRequestsCard';
 export { PlanLimitsCard } from './PlanLimitsCard';

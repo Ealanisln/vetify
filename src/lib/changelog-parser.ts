@@ -54,7 +54,7 @@ export function parseChangelog(content: string): ChangelogEntry[] {
     const categoryMappings: { key: keyof typeof entry.categories; patterns: string[] }[] = [
       { key: 'added', patterns: ['Added', 'Agregado'] },
       { key: 'fixed', patterns: ['Fixed', 'Corregido'] },
-      { key: 'changed', patterns: ['Changed', 'Modificado'] },
+      { key: 'changed', patterns: ['Changed', 'Modificado', 'Cambiado'] },
       { key: 'security', patterns: ['Security', 'Seguridad'] },
     ];
 
@@ -163,6 +163,26 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
+
+## [1.16.0] - 2026-12-21
+
+### Agregado
+- **Aviso de solicitudes de reserva.** Cuando alguien pide una cita desde la página pública, el dueño y los administradores de la clínica reciben un correo con los datos. El inicio muestra las solicitudes pendientes, y se pueden marcar como atendidas o descartar.
+- **Siete días para actualizar el pago.** Si falla el cobro de la suscripción, la clínica conserva el acceso durante 7 días. El inicio muestra la fecha límite y un botón para actualizar el método de pago.
+
+### Cambiado
+- **Elegir plan al terminar la prueba.** "Suscribirse Ahora" abre la página de precios con todos los planes, en lugar de ir directo al pago del plan Profesional.
+- **Prueba gratis una sola vez.** Una clínica que ya tuvo su periodo de prueba no recibe otro al volver a suscribirse.
+
+### Corregido
+- **Cambio de plan.** El plan actual se cancela hasta que el nuevo queda activo. Abrir la página de pago y salir ya no afecta la suscripción.
+- **Estado de la suscripción.** Los avisos de una suscripción anterior ya no cambian el estado de la actual.
+- **Cancelaciones y cobros fallidos.** Cuando una suscripción se cancela o falla su cobro, la clínica refleja el cambio en cuanto Stripe lo avisa. Antes el aviso se recibía pero no se aplicaba.
+- **Sucursales.** El panel ya no vuelve a pedir la lista de sucursales cada vez que se cambia de una a otra.
+
+### Seguridad
+- **Acceso del personal.** Quien se desactiva o se elimina del equipo pierde el acceso a la clínica de inmediato, y lo recupera si se reactiva o se vuelve a invitar. No se puede desactivar al dueño ni el registro propio.
+- **Actualizaciones de seguridad.** Se actualizaron componentes del servidor a versiones con parches recientes.
 
 ## [1.15.1] - 2026-12-21
 
@@ -294,6 +314,8 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 ### Cambiado
 - **Estado del plan unificado en todas las superficies.** Dashboard, configuración y precios derivaban el estado de campos distintos (un tenant en trial veía "Plan Básico", "Sin plan activo" y "Plan Actual" a la vez). Nuevo \`lib/subscription/display.ts\` con una sola semántica: nombre del plan si hay suscripción de Stripe, "Prueba gratuita"/"Prueba expirada" durante el trial, "Sin plan" en otro caso.
 - **Redirección post-pago inmediata (sync-first).** El return handler de checkout ya no espera al webhook con polling (hasta ~20 s de pantalla en blanco tras pagar): verifica la base una vez y, si el webhook no ha llegado, ejecuta el mismo sync idempotente al instante (~2-3 s). El webhook sigue siendo la fuente de verdad asíncrona.
+
+### Infraestructura
 - **\`trialEndsAt\` se sincroniza con Stripe al cambiar la suscripción:** fecha real durante un trial gestionado por Stripe y limpieza del campo al convertir a plan de pago.
 - **Se eliminó \`UpgradeModal\`** (huérfano, con props incompatibles entre sus dos consumidores); todas las superficies de upgrade dirigen a \`/precios\`.
 - Las sesiones de checkout ahora llevan el \`planKey\` real en la metadata de Stripe (antes \`"unknown"\` cuando el cliente enviaba solo el price ID).
@@ -311,14 +333,17 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 - **Preflight de Stripe.** \`scripts/stripe-preflight.mjs\` valida la configuración de Stripe (llaves, productos, precios, webhook) antes de un deploy.
 
 ### Cambiado
-- **Onboarding de un solo paso.** El registro ahora solo pide los datos de la clínica; la selección de plan se difiere al final del periodo de prueba. Motivado por un ~41% de abandono en el flujo de registro de dos pasos.
+- **Onboarding de un solo paso.** El registro ahora solo pide los datos de la clínica; la selección de plan se difiere al final del periodo de prueba.
+
+### Infraestructura
+- El onboarding de un solo paso fue motivado por un ~41% de abandono en el flujo de registro de dos pasos.
 
 ## [1.8.0] - 2026-06-02
 
 ### Seguridad
 - **RLS hardening en producción.** Se habilitó Row Level Security en todas las tablas multi-tenant y se reemplazaron las políticas permisivas \`USING (true)\`. El advisor de seguridad de Supabase pasó de **15 ERRORs a 0**. La función \`user_tenant_id()\` ya no es ejecutable por los roles \`anon\`, \`authenticated\` ni \`PUBLIC\` (migraciones \`1\` y \`5\`). Las tablas de solo-service-role (\`SecurityAuditLog\`, \`AdminAuditLog\`, \`_prisma_migrations\`) quedan en default-deny (migraciones \`2\` y \`6\`).
 
-### Cambiado
+### Infraestructura
 - **Rebaseline de migraciones de Prisma.** Las 21 migraciones históricas se consolidaron en un set canónico (\`0_init\` + migraciones RLS \`1\`–\`6\`), alineando el historial del repositorio con el estado real de la base de datos de producción.
 - **Reset del entorno de desarrollo.** Dev se reconstruye desde el set canónico con datos de producción anonimizados vía \`scripts/anonymize-dev.mjs\` (limpieza de PII + rotación de secretos, con guard anti-producción por hostname).
 

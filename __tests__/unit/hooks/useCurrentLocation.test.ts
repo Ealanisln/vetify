@@ -498,8 +498,6 @@ describe('useCurrentLocation Hook', () => {
       });
 
       it('should return false with 1 location', async () => {
-        // The hook fetches again once it selects a location, so every call
-        // must return the same single location.
         mockFetch.mockResolvedValue(
           createMockApiResponse([createMockLocation()])
         );
@@ -678,6 +676,153 @@ describe('useCurrentLocation Hook', () => {
 
       // Locations should still be available
       expect(result.current.availableLocations).toHaveLength(2);
+    });
+  });
+
+  // ==========================================================================
+  // Fetch count: selection changes must not hit /api/locations again
+  // ==========================================================================
+  describe('Fetch count', () => {
+    const threeLocations = () => [
+      createMockLocation({ id: 'loc-1', isPrimary: true, isActive: true }),
+      createMockLocation({ id: 'loc-2', isPrimary: false, isActive: true }),
+      createMockLocation({ id: 'loc-3', isPrimary: false, isActive: true }),
+    ];
+
+    it('should fetch once on mount, including after the initial selection', async () => {
+      mockFetch.mockResolvedValue(createMockApiResponse(threeLocations()));
+
+      const { result } = renderHook(() => useCurrentLocation());
+
+      await waitFor(() => {
+        expect(result.current.currentLocation?.id).toBe('loc-1');
+      });
+      // Let any effect scheduled by the selection run.
+      await act(async () => {});
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not fetch again when the user switches location', async () => {
+      mockFetch.mockResolvedValue(createMockApiResponse(threeLocations()));
+
+      const { result } = renderHook(() => useCurrentLocation());
+
+      await waitFor(() => {
+        expect(result.current.currentLocation?.id).toBe('loc-1');
+      });
+      await act(async () => {});
+      mockFetch.mockClear();
+
+      await act(async () => {
+        result.current.switchLocation('loc-2');
+      });
+      await act(async () => {
+        result.current.switchLocation('loc-3');
+      });
+
+      expect(result.current.currentLocation?.id).toBe('loc-3');
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('should not fetch again when the user switches to all locations', async () => {
+      mockFetch.mockResolvedValue(createMockApiResponse(threeLocations()));
+
+      const { result } = renderHook(() => useCurrentLocation());
+
+      await waitFor(() => {
+        expect(result.current.currentLocation?.id).toBe('loc-1');
+      });
+      await act(async () => {});
+      mockFetch.mockClear();
+
+      await act(async () => {
+        result.current.switchToAllLocations();
+      });
+
+      expect(result.current.isAllLocations).toBe(true);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('should keep the location the user switched to after a refresh', async () => {
+      mockFetch.mockResolvedValue(createMockApiResponse(threeLocations()));
+
+      const { result } = renderHook(() => useCurrentLocation());
+
+      await waitFor(() => {
+        expect(result.current.currentLocation?.id).toBe('loc-1');
+      });
+      await act(async () => {});
+
+      // A reference taken before the switch must still see the new selection.
+      const refreshBeforeSwitch = result.current.refreshLocations;
+
+      await act(async () => {
+        result.current.switchLocation('loc-2');
+      });
+      mockFetch.mockClear();
+
+      await act(async () => {
+        await refreshBeforeSwitch();
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(result.current.currentLocation?.id).toBe('loc-2');
+      expect(localStorageMock.getItem('currentLocationId')).toBe('loc-2');
+    });
+
+    it('should keep the all locations view after a refresh', async () => {
+      mockFetch.mockResolvedValue(createMockApiResponse(threeLocations()));
+
+      const { result } = renderHook(() => useCurrentLocation());
+
+      await waitFor(() => {
+        expect(result.current.currentLocation?.id).toBe('loc-1');
+      });
+      await act(async () => {
+        result.current.switchToAllLocations();
+      });
+      mockFetch.mockClear();
+
+      await act(async () => {
+        await result.current.refreshLocations();
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(result.current.isAllLocations).toBe(true);
+      expect(localStorageMock.getItem('currentLocationId')).toBe('all');
+    });
+
+    it('should select a location on refresh when the first load had none', async () => {
+      mockFetch.mockResolvedValueOnce(createMockApiResponse([]));
+
+      const { result } = renderHook(() => useCurrentLocation());
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+      expect(result.current.currentLocation).toBeNull();
+
+      mockFetch.mockResolvedValueOnce(createMockApiResponse(threeLocations()));
+      await act(async () => {
+        await result.current.refreshLocations();
+      });
+
+      expect(result.current.currentLocation?.id).toBe('loc-1');
+    });
+
+    it('should abort the pending request on unmount', async () => {
+      mockFetch.mockReturnValueOnce(new Promise(() => {}));
+
+      const { unmount } = renderHook(() => useCurrentLocation());
+
+      const signal: AbortSignal = mockFetch.mock.calls[0][1].signal;
+      expect(signal.aborted).toBe(false);
+
+      unmount();
+
+      expect(signal.aborted).toBe(true);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
   });
 

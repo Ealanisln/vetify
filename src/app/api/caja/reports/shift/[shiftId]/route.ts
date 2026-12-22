@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { prisma } from '@/lib/prisma';
 import { checkShiftManagementAccess } from '@/lib/plan-limits';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,10 +29,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
     }
 
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { tenantId: true }
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!dbUser?.tenantId) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });

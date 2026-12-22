@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
-import { prisma } from '../../../../lib/prisma';
 import { stripe, handleSubscriptionChange } from '../../../../lib/payments/stripe';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 /**
  * Sync-first fallback for the customer portal return flow.
@@ -20,10 +21,13 @@ export async function POST() {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const tenant = await prisma.tenant.findFirst({
-      where: { users: { some: { id: user.id } } },
-      select: { id: true, stripeSubscriptionId: true },
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
+
+    const tenant = dbUser?.tenant;
 
     if (!tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });

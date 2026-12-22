@@ -1,6 +1,10 @@
 import { prisma } from './prisma';
 import { getAuthenticatedUser } from './auth';
 
+// The admin area is not a clinic: a super admin keeps it whatever their
+// staff status in a clinic of their own
+const SUPER_ADMIN_AUTH = { allowDeniedStaff: true } as const;
+
 /**
  * Clave del rol de super admin del sistema
  */
@@ -56,7 +60,7 @@ export async function getSuperAdminRole() {
 export async function assignSuperAdmin(userIdOrEmail: string): Promise<{ success: boolean; message: string }> {
   try {
     // Verificar que el usuario actual es super admin
-    const currentUser = await getAuthenticatedUser();
+    const currentUser = await getAuthenticatedUser(SUPER_ADMIN_AUTH);
     if (!currentUser) {
       return { success: false, message: 'No estás autenticado' };
     }
@@ -114,7 +118,7 @@ export async function assignSuperAdmin(userIdOrEmail: string): Promise<{ success
 export async function removeSuperAdmin(userIdOrEmail: string): Promise<{ success: boolean; message: string }> {
   try {
     // Verificar que el usuario actual es super admin
-    const currentUser = await getAuthenticatedUser();
+    const currentUser = await getAuthenticatedUser(SUPER_ADMIN_AUTH);
     if (!currentUser) {
       return { success: false, message: 'No estás autenticado' };
     }
@@ -182,7 +186,7 @@ export async function removeSuperAdmin(userIdOrEmail: string): Promise<{ success
 export async function listSuperAdmins() {
   try {
     // Verificar que el usuario actual es super admin
-    const currentUser = await getAuthenticatedUser();
+    const currentUser = await getAuthenticatedUser(SUPER_ADMIN_AUTH);
     if (!currentUser) {
       throw new Error('No estás autenticado');
     }
@@ -230,7 +234,7 @@ export async function listSuperAdmins() {
  * Verificar permisos de super admin para el usuario actual
  */
 export async function requireSuperAdmin() {
-  const user = await getAuthenticatedUser();
+  const user = await getAuthenticatedUser(SUPER_ADMIN_AUTH);
   const isAdmin = await isSuperAdmin(user.id, user.email);
   if (!isAdmin) {
     throw new Error('Access denied. Super admin privileges required.');

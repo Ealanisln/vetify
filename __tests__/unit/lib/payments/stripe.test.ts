@@ -150,6 +150,7 @@ import { isLaunchPromotionActive, isStripeInLiveMode } from '@/lib/pricing-confi
 
 // Import after mocks
 import {
+  createCheckoutSession,
   createCheckoutSessionForAPI,
   createCustomerPortalSession,
   getStripeProductIds,
@@ -228,6 +229,49 @@ describe('Stripe Payment Integration', () => {
 
       const config = stripeInstance.checkout.sessions.create.mock.calls[0][0];
       expect(config).not.toHaveProperty('currency');
+    });
+  });
+
+  describe('opening Checkout never cancels the current subscription', () => {
+    const subscribedTenant = {
+      id: 'tenant-1',
+      name: 'Test Clinic',
+      stripeCustomerId: 'cus_test123',
+      stripeSubscriptionId: 'sub_current',
+      trialEndsAt: null,
+      billingCurrency: 'MXN',
+    } as unknown as Tenant;
+
+    beforeEach(() => {
+      // The clinic already pays for a plan: Stripe reports one active subscription
+      stripeInstance.subscriptions.list.mockResolvedValue({
+        data: [{ id: 'sub_current', status: 'active', customer: 'cus_test123' }],
+      });
+    });
+
+    it('createCheckoutSessionForAPI leaves existing subscriptions untouched', async () => {
+      const session = await createCheckoutSessionForAPI({
+        tenant: subscribedTenant,
+        priceId: 'price_test',
+        userId: 'user-1',
+        planKey: 'PROFESIONAL',
+      });
+
+      expect(session.url).toBe('https://checkout.stripe.com/test');
+      expect(stripeInstance.subscriptions.cancel).not.toHaveBeenCalled();
+    });
+
+    it('createCheckoutSession (server action) leaves existing subscriptions untouched', async () => {
+      await expect(
+        createCheckoutSession({
+          tenant: subscribedTenant,
+          priceId: 'price_test',
+          userId: 'user-1',
+          planKey: 'PROFESIONAL',
+        })
+      ).rejects.toThrow('REDIRECT:https://checkout.stripe.com/test');
+
+      expect(stripeInstance.subscriptions.cancel).not.toHaveBeenCalled();
     });
   });
 

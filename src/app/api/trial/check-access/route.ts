@@ -3,6 +3,7 @@ import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { prisma } from '../../../../lib/prisma';
 import { calculateTrialStatus } from '../../../../lib/trial/utils';
 import { hasActiveSubscription } from '../../../../lib/auth';
+import { hasPaidSubscriptionAccess } from '../../../../lib/subscription/access';
 import {
   TrialAccessSchema,
   type TrialAccessResult,
@@ -10,6 +11,8 @@ import {
   TRIAL_LIMITS,
   PREMIUM_FEATURES
 } from '../../../../types/trial';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -56,20 +59,11 @@ export async function POST(request: NextRequest) {
     const { feature, action } = validation.data;
 
     // Get user's tenant with subscription info
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: {
-        tenant: {
-          include: {
-            tenantSubscription: {
-              include: {
-                plan: true
-              }
-            }
-          }
-        }
-      }
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!dbUser?.tenant) {
       return NextResponse.json(
@@ -107,8 +101,9 @@ export async function POST(request: NextRequest) {
       } satisfies TrialAccessResult);
     }
 
-    // Early return: If has active paid subscription (not trial), allow all features
-    const isPaidSubscription = !tenant.isTrialPeriod && tenant.subscriptionStatus === 'ACTIVE';
+    // Early return: paid subscription (not trial), including the grace period
+    // after a failed payment, allows all features
+    const isPaidSubscription = hasPaidSubscriptionAccess(tenant);
     if (isPaidSubscription) {
       await logAccess(tenant.id, user.id, { feature, action }, true, request);
 

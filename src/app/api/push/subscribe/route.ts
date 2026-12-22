@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { prisma } from '@/lib/prisma';
 import { getVapidPublicKey, isPushConfigured } from '@/lib/push-notifications';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,10 +36,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Get tenant from staff record
-    const staff = await prisma.staff.findUnique({
-      where: { userId: user.id },
-      select: { tenantId: true, id: true },
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
+
+    const staff = dbUser?.clinicAccess?.staff;
 
     if (!staff) {
       return NextResponse.json(

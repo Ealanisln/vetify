@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/auth';
 import { getLandingPageAnalytics } from '@/lib/analytics/landing-queries';
 import { subDays, startOfDay, endOfDay, parseISO, format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,6 +121,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[Analytics] Error exporting landing page analytics:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

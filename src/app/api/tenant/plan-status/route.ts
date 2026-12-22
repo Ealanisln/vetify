@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '../../../../lib/auth';
 import { getPlanStatus } from '../../../../lib/plan-limits';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 /**
  * GET /api/tenant/plan-status
@@ -14,6 +15,7 @@ export async function GET() {
     
     return NextResponse.json(planStatus);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching plan status:', error);
     return NextResponse.json(
       { error: 'Failed to fetch plan status' },

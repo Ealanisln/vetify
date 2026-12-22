@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { runAfterResponse } from '@/lib/after-response';
+import { notifyClinicOfBookingRequest } from '@/lib/email/booking-request-notification';
 import { getTenantBySlug } from '../../../../lib/tenant';
 import { findOrCreateCustomer, createPublicAppointmentRequest } from '../../../../lib/customer-identification';
 import { prisma } from '../../../../lib/prisma';
@@ -115,10 +116,11 @@ export async function POST(request: NextRequest) {
         }, { status: 409 });
       }
 
-      // AppointmentRequest rows are not checked. A former check for CONFIRMED
-      // requests never matched: nothing sets that status (there is no staff
-      // inbox yet). Whether PENDING requests should hold a slot is a product
-      // decision for when that inbox exists.
+      // AppointmentRequest rows are not checked: a request never holds a
+      // slot. Staff mark one as attended (CONFIRMED) from the dashboard home
+      // and book the appointment themselves, and that appointment is what
+      // blocks the time. Whether PENDING requests should hold a slot is still
+      // a product decision.
     }
 
     // 🔍 IDENTIFICACIÓN INTELIGENTE DE CLIENTE
@@ -144,13 +146,27 @@ export async function POST(request: NextRequest) {
       identificationResult
     });
 
-    // 📧 ENVIAR NOTIFICACIONES (implementar después)
-    // await sendAppointmentNotification({
-    //   tenant,
-    //   appointmentRequest,
-    //   customer: identificationResult.customer,
-    //   identificationStatus: identificationResult.status
-    // });
+    // 📧 AVISO A LA CLÍNICA: owner and active administrators, after the
+    // response and exactly once per saved request. A failed email is logged
+    // and never fails the booking. The contact is what the person typed, not
+    // the customer record it was matched to.
+    runAfterResponse(
+      () => notifyClinicOfBookingRequest({
+        tenantId: tenant.id,
+        clinicName: tenant.name,
+        timeZone: tenant.timeZone ?? DEFAULT_CLINIC_TIME_ZONE,
+        requestId: appointmentRequest.id,
+        customerName: validatedData.customerName,
+        customerPhone: validatedData.customerPhone,
+        customerEmail: validatedData.customerEmail || undefined,
+        petName: validatedData.petName,
+        service: validatedData.service,
+        preferredDate: validatedData.preferredDate,
+        preferredTime: validatedData.preferredTime,
+        notes: validatedData.notes,
+      }),
+      '[PublicBooking] Failed to notify the clinic:'
+    );
 
     // 📈 TRACK CONVERSION (non-blocking)
     if (validatedData.sessionId) {

@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { acceptInvitation, validateInvitation } from '@/lib/invitations/invitation-token';
 import { prisma } from '@/lib/prisma';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,13 @@ export async function POST(request: NextRequest) {
     // accept the invitation before we get to the manual acceptance below
     // Accept the exact invitation from the link: skip the login-time
     // auto-accept, which matches by email and could pick another clinic.
-    const user = await getAuthenticatedUser({ autoAcceptInvitations: false });
+    // A person removed from the clinic and invited again is denied
+    // everywhere else: here they must get through to accept. Whether the
+    // link is allowed is decided by acceptInvitation.
+    const user = await getAuthenticatedUser({
+      autoAcceptInvitations: false,
+      allowDeniedStaff: true,
+    });
 
     if (!user?.id) {
       return NextResponse.json(
@@ -50,7 +57,7 @@ export async function POST(request: NextRequest) {
     if (!validation.valid && validation.reason === 'Esta invitación ya fue aceptada') {
       // Check if the current user is already linked to a tenant
       // If so, the invitation was successfully processed (just by autoAccept instead of manually)
-      if (user.tenantId) {
+      if (user.tenantId && !user.clinicAccess?.denied) {
         // Get the tenant name for the success message
         const tenant = await prisma.tenant.findUnique({
           where: { id: user.tenantId },
@@ -114,6 +121,7 @@ export async function POST(request: NextRequest) {
       tenantName: invitation.tenant.name,
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[API /invitations/accept] Error:', error);
 
     if (error instanceof z.ZodError) {

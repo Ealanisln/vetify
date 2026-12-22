@@ -7,6 +7,7 @@ import {
 } from '@/lib/testimonials';
 import { parsePagination } from '@/lib/security/validation-schemas';
 import { TestimonialStatus } from '@prisma/client';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -18,6 +19,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(testimonial, { status: 201 });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error creating testimonial:', error);
 
     if (error instanceof Error) {
@@ -59,6 +61,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching testimonials:', error);
     return NextResponse.json(
       { message: 'Error interno del servidor' },

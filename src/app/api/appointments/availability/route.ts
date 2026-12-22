@@ -19,6 +19,7 @@ import {
   parseClinicDate,
 } from '../../../../lib/clinic-timezone';
 import { findConflictingAppointment } from '../../../../lib/appointments/conflicts';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const availabilitySchema = z.object({
   date: z.string().refine((val) => !isNaN(Date.parse(val)), {
@@ -213,6 +214,7 @@ export async function GET(request: Request) {
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { success: false, error: 'Parámetros inválidos', details: error.errors },
@@ -308,6 +310,7 @@ export async function POST(request: Request) {
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error checking specific slot availability:', error);
     return NextResponse.json(
       { success: false, error: 'Error interno del servidor' },

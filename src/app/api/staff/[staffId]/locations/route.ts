@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { checkFeatureAccess } from '@/lib/plan-limits';
 import { logDataAccessEvent } from '@/lib/security/audit-logger';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const assignLocationSchema = z.object({
   locationId: z.string(),
@@ -58,6 +59,7 @@ export async function GET(
 
     return NextResponse.json(assignments);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching staff locations:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },
@@ -202,6 +204,7 @@ export async function POST(
 
     return NextResponse.json(assignment, { status: 201 });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: 'Datos inválidos', details: error.errors },

@@ -4,11 +4,13 @@ import { runAfterResponse } from '@/lib/after-response';
 import * as Sentry from '@sentry/nextjs';
 import { stripe, handleSubscriptionChange } from '../../../../lib/payments/stripe';
 import { isPermanentError } from '../../../../lib/payments/webhook-errors';
+import { cancelSupersededSubscriptions } from '../../../../lib/payments/superseded-subscriptions';
 import { notifyNewSubscriptionPayment, notifyPaymentFailed } from '../../../../lib/email/admin-notifications';
 import { prisma } from '../../../../lib/prisma';
 import { incrementPromotionRedemptions } from '../../../../lib/promotions/queries';
 import { markConversionConverted } from '../../../../lib/referrals/queries';
 import { notifyReferralConversion, notifyPartnerReferralSuccess } from '../../../../lib/email/referral-notifications';
+import { OWNER_STAFF_QUERY } from '../../../../lib/email/clinic-reply-to';
 import { createLogger } from '../../../../lib/logger';
 import Stripe from 'stripe';
 import { Prisma } from '@prisma/client';
@@ -41,6 +43,22 @@ async function markEventStatus(
       err: e instanceof Error ? e.message : String(e),
     });
   }
+}
+
+type SubscriptionRef = string | { id: string } | null | undefined;
+
+/**
+ * Subscription an invoice belongs to, or null for one-off invoices. Events
+ * sent in API version 2025-03-31.basil or later name it under
+ * parent.subscription_details; earlier ones on invoice.subscription.
+ */
+function getInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const parent = (
+    invoice as { parent?: { subscription_details?: { subscription?: SubscriptionRef } | null } | null }
+  ).parent;
+  const ref: SubscriptionRef = invoice.subscription ?? parent?.subscription_details?.subscription;
+  if (!ref) return null;
+  return typeof ref === 'string' ? ref : ref.id;
 }
 
 export async function POST(request: NextRequest) {
@@ -146,24 +164,7 @@ export async function POST(request: NextRequest) {
             session.subscription as string
           );
 
-          // ✅ Cancel any other active subscriptions for this customer
           const customerId = subscription.customer as string;
-          const otherSubscriptions = await stripe.subscriptions.list({
-            customer: customerId,
-            status: 'active',
-            limit: 100
-          });
-
-          for (const otherSub of otherSubscriptions.data) {
-            if (otherSub.id !== subscription.id) {
-              elog.info('Canceling duplicate subscription', { subscriptionId: otherSub.id });
-              // Idempotency key keyed on the event + target sub so a Stripe
-              // redelivery (or our own retry) doesn't issue the cancel twice.
-              await stripe.subscriptions.cancel(otherSub.id, undefined, {
-                idempotencyKey: `cancel-dup:${event.id}:${otherSub.id}`,
-              });
-            }
-          }
 
           const syncSuccess = await handleSubscriptionChange(subscription);
           if (!syncSuccess) {
@@ -191,6 +192,16 @@ export async function POST(request: NextRequest) {
           }
           elog.info('Subscription processed successfully', { subscriptionId: subscription.id });
 
+          // The new subscription is paid (or in its Stripe trial) and synced:
+          // only now cancel the ones it replaces, trialing ones included.
+          // Checkout creation no longer cancels anything, so an abandoned
+          // session leaves the clinic's plan intact. A failure here throws,
+          // Stripe redelivers and the idempotency keys make the retry safe.
+          const cancelledIds = await cancelSupersededSubscriptions(stripe, subscription);
+          if (cancelledIds.length > 0) {
+            elog.info('Canceled superseded subscriptions', { subscriptionIds: cancelledIds });
+          }
+
           // Track promotion redemption if this checkout used a FREE_TRIAL promotion
           try {
             const promotionId = subscription.metadata?.promotionId;
@@ -211,7 +222,13 @@ export async function POST(request: NextRequest) {
       }
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted': {
-        const subscription = event.data.object as Stripe.Subscription;
+        // Sync what Stripe returns to our pinned API version, not the event
+        // object: events sent in 2025-05-28.basil or later carry no
+        // current_period_start/end, which the sync needs. A deleted
+        // subscription is still retrievable, as canceled.
+        const subscription = await stripe.subscriptions.retrieve(
+          (event.data.object as Stripe.Subscription).id
+        );
         elog.info('Processing subscription change', {
           subscriptionId: subscription.id,
           status: subscription.status,
@@ -247,16 +264,15 @@ export async function POST(request: NextRequest) {
       }
       case 'invoice.payment_succeeded': {
         const invoice = event.data.object as Stripe.Invoice;
+        const invoiceSubscriptionId = getInvoiceSubscriptionId(invoice);
         elog.info('Processing invoice.payment_succeeded', {
           invoiceId: invoice.id,
-          subscriptionId: invoice.subscription as string | undefined,
+          subscriptionId: invoiceSubscriptionId ?? undefined,
           amountPaid: invoice.amount_paid,
         });
 
-        if (invoice.subscription) {
-          const subscription = await stripe.subscriptions.retrieve(
-            invoice.subscription as string
-          );
+        if (invoiceSubscriptionId) {
+          const subscription = await stripe.subscriptions.retrieve(invoiceSubscriptionId);
           const invoiceSyncSuccess = await handleSubscriptionChange(subscription);
           if (invoiceSyncSuccess === false) {
             // The payment itself succeeded, so we don't 500 (that would make
@@ -293,10 +309,7 @@ export async function POST(request: NextRequest) {
               const tenant = await prisma.tenant.findUnique({
                 where: { id: customer.metadata.tenantId },
                 include: {
-                  staff: {
-                    where: { role: 'OWNER' },
-                    take: 1,
-                  },
+                  staff: OWNER_STAFF_QUERY,
                 },
               });
 
@@ -407,9 +420,10 @@ export async function POST(request: NextRequest) {
       }
       case 'invoice.payment_failed': {
         const invoice = event.data.object as Stripe.Invoice;
+        const failedSubscriptionId = getInvoiceSubscriptionId(invoice) ?? undefined;
         elog.warn('Processing invoice.payment_failed', {
           invoiceId: invoice.id,
-          subscriptionId: invoice.subscription as string | undefined,
+          subscriptionId: failedSubscriptionId,
           customer: invoice.customer as string,
         });
 
@@ -424,7 +438,7 @@ export async function POST(request: NextRequest) {
           contexts: {
             invoice: {
               id: invoice.id,
-              subscription: invoice.subscription as string,
+              subscription: failedSubscriptionId,
               status: invoice.status,
               amount_due: invoice.amount_due,
               currency: invoice.currency,
@@ -449,10 +463,7 @@ export async function POST(request: NextRequest) {
             const tenant = await prisma.tenant.findUnique({
               where: { id: tenantId },
               include: {
-                staff: {
-                  where: { role: 'OWNER' },
-                  take: 1,
-                },
+                staff: OWNER_STAFF_QUERY,
               },
             });
 
@@ -476,7 +487,7 @@ export async function POST(request: NextRequest) {
             amountDue: invoice.amount_due,
             currency: invoice.currency,
             stripeCustomerId: customer.id,
-            stripeSubscriptionId: invoice.subscription as string | undefined,
+            stripeSubscriptionId: failedSubscriptionId,
           };
           runAfterResponse(
             () => notifyPaymentFailed(failedNotification).catch(notifError => {

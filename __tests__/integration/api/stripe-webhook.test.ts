@@ -36,8 +36,10 @@ jest.mock('@/lib/payments/stripe', () => ({
 
 // Mock admin notifications
 const mockNotifyNewSubscriptionPayment = jest.fn();
+const mockNotifyPaymentFailed = jest.fn();
 jest.mock('@/lib/email/admin-notifications', () => ({
   notifyNewSubscriptionPayment: mockNotifyNewSubscriptionPayment,
+  notifyPaymentFailed: mockNotifyPaymentFailed,
 }));
 
 // Mock Sentry so we can assert payment-issue capture without a real DSN
@@ -60,10 +62,14 @@ const makeP2002 = () =>
   });
 
 // Test data factories
-const createMockSubscription = (overrides = {}): Partial<Stripe.Subscription> => ({
+// Subscriptions other than the default one are older unless a test says otherwise
+const SUB_CREATED = 1_800_000_000;
+
+const createMockSubscription = (overrides: Record<string, unknown> = {}): Partial<Stripe.Subscription> => ({
   id: 'sub_test_123',
   status: 'active',
   customer: 'cus_test_123',
+  created: !overrides.id || overrides.id === 'sub_test_123' ? SUB_CREATED : SUB_CREATED - 86400 * 30,
   current_period_start: Math.floor(Date.now() / 1000),
   current_period_end: Math.floor(Date.now() / 1000) + 86400 * 30,
   trial_start: null,
@@ -87,6 +93,26 @@ const createMockSubscription = (overrides = {}): Partial<Stripe.Subscription> =>
   ...overrides,
 });
 
+// Events sent in API version 2025-05-28.basil and later carry no billing
+// period on the subscription (it moved to the subscription items)
+const createBasilEventSubscription = (overrides: Record<string, unknown> = {}) => {
+  const subscription: Record<string, unknown> = { ...createMockSubscription(overrides) };
+  delete subscription.current_period_start;
+  delete subscription.current_period_end;
+  return subscription;
+};
+
+// The staff filter that finds the clinic owner (Staff has no `role` column)
+const OWNER_STAFF_QUERY = {
+  where: {
+    isActive: true,
+    email: { not: null },
+    position: { in: ['Administrador', 'MANAGER'] },
+  },
+  orderBy: { createdAt: 'asc' },
+  take: 1,
+};
+
 const createMockSession = (overrides = {}): Partial<Stripe.Checkout.Session> => ({
   id: 'cs_test_123',
   status: 'complete',
@@ -106,6 +132,18 @@ const createMockInvoice = (overrides = {}): Partial<Stripe.Invoice> => ({
   currency: 'mxn',
   ...overrides,
 });
+
+// Since API version 2025-03-31.basil the subscription of an invoice is under
+// parent.subscription_details instead of invoice.subscription
+const createBasilInvoice = (overrides: Record<string, unknown> = {}) => {
+  const invoice: Record<string, unknown> = { ...createMockInvoice(overrides) };
+  delete invoice.subscription;
+  invoice.parent = {
+    type: 'subscription_details',
+    subscription_details: { subscription: 'sub_test_123', metadata: {} },
+  };
+  return invoice;
+};
 
 const createMockCustomer = (overrides = {}): Partial<Stripe.Customer> => ({
   id: 'cus_test_123',
@@ -129,7 +167,8 @@ const createMockTenant = (overrides = {}) => ({
     {
       name: 'Test Owner',
       email: 'owner@test.com',
-      role: 'OWNER',
+      position: 'Administrador',
+      isActive: true,
     },
   ],
   ...overrides,
@@ -264,12 +303,136 @@ describe('Stripe Webhook API Integration Tests', () => {
       await POST(request);
 
       // Should cancel the duplicate but not the current subscription.
-      // Fase D: cancel carries an idempotency key so a webhook redelivery
-      // (or our own retry) doesn't issue the cancel twice.
+      // The idempotency key is keyed on the pair (new, old) so a webhook
+      // redelivery, our own retry or the checkout return handler racing the
+      // webhook never issue the cancel twice.
+      expect(mockStripe.subscriptions.list).toHaveBeenCalledWith({
+        customer: 'cus_test_123',
+        status: 'all',
+        limit: 100,
+      });
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_duplicate_123', undefined, {
-        idempotencyKey: 'cancel-dup:evt_test_123:sub_duplicate_123',
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_duplicate_123',
       });
+    });
+
+    it('should cancel a trialing subscription that the paid checkout replaces', async () => {
+      const session = createMockSession();
+      const subscription = createMockSubscription();
+      const oldTrial = createMockSubscription({ id: 'sub_old_trial', status: 'trialing' });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldTrial] });
+      mockStripe.subscriptions.cancel.mockResolvedValue({});
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_old_trial', undefined, {
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_old_trial',
+      });
+    });
+
+    it('should keep the old subscription when the new payment did not complete', async () => {
+      const session = createMockSession({ payment_status: 'unpaid' });
+      const subscription = createMockSubscription({ status: 'incomplete' });
+      const oldSubscription = createMockSubscription({ id: 'sub_old_active' });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      await POST(createMockRequest({}));
+
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+    });
+
+    it('should not cancel a newer subscription when an older checkout event arrives late', async () => {
+      // Checkout A completed, its event was delayed; the clinic already paid B
+      const session = createMockSession({ subscription: 'sub_a' });
+      const subscriptionA = createMockSubscription({ id: 'sub_a', created: SUB_CREATED - 3600 });
+      const subscriptionB = createMockSubscription({ id: 'sub_b', created: SUB_CREATED });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscriptionA);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscriptionB, subscriptionA] });
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
+    });
+
+    it('should cancel the older subscription when the newer checkout event is processed', async () => {
+      // Counterpart of the test above: B's own event is what removes A
+      const session = createMockSession({ subscription: 'sub_b' });
+      const subscriptionA = createMockSubscription({ id: 'sub_a', created: SUB_CREATED - 3600 });
+      const subscriptionB = createMockSubscription({ id: 'sub_b', created: SUB_CREATED });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscriptionB);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscriptionB, subscriptionA] });
+      mockStripe.subscriptions.cancel.mockResolvedValue({});
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      await POST(createMockRequest({}));
+
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+      expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_a', undefined, {
+        idempotencyKey: 'cancel-superseded:sub_b:sub_a',
+      });
+    });
+
+    it('should sync the new subscription before cancelling the old one', async () => {
+      const session = createMockSession();
+      const subscription = createMockSubscription();
+      const oldSubscription = createMockSubscription({ id: 'sub_old_active' });
+      const event = createMockEvent('checkout.session.completed', session);
+      const order: string[] = [];
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      mockStripe.subscriptions.cancel.mockImplementation(async () => {
+        order.push('cancel');
+        return {};
+      });
+      mockHandleSubscriptionChange.mockImplementation(async () => {
+        order.push('sync');
+        return true;
+      });
+
+      await POST(createMockRequest({}));
+
+      expect(order).toEqual(['sync', 'cancel']);
+    });
+
+    it('should keep the old subscription when the new one could not be synced', async () => {
+      const session = createMockSession();
+      const subscription = createMockSubscription();
+      const oldSubscription = createMockSubscription({ id: 'sub_old_active' });
+      const event = createMockEvent('checkout.session.completed', session);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.subscriptions.list.mockResolvedValue({ data: [subscription, oldSubscription] });
+      mockHandleSubscriptionChange.mockResolvedValue(false);
+
+      const response = await POST(createMockRequest({}));
+
+      // 500 makes Stripe redeliver; the retry cancels once the sync works
+      expect(response.status).toBe(500);
+      expect(mockStripe.subscriptions.cancel).not.toHaveBeenCalled();
     });
 
     it('should not cancel any subscriptions when only one exists', async () => {
@@ -322,6 +485,7 @@ describe('Stripe Webhook API Integration Tests', () => {
       const event = createMockEvent('customer.subscription.updated', subscription);
 
       mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
       mockHandleSubscriptionChange.mockResolvedValue(true);
 
       const request = createMockRequest({});
@@ -338,6 +502,7 @@ describe('Stripe Webhook API Integration Tests', () => {
       const event = createMockEvent('customer.subscription.updated', canceledSubscription);
 
       mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(canceledSubscription);
       mockHandleSubscriptionChange.mockResolvedValue(true);
 
       const request = createMockRequest({});
@@ -357,6 +522,7 @@ describe('Stripe Webhook API Integration Tests', () => {
       const event = createMockEvent('customer.subscription.updated', trialingSubscription);
 
       mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(trialingSubscription);
       mockHandleSubscriptionChange.mockResolvedValue(true);
 
       const request = createMockRequest({});
@@ -374,6 +540,7 @@ describe('Stripe Webhook API Integration Tests', () => {
       const event = createMockEvent('customer.subscription.updated', cancelAtEndSubscription);
 
       mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(cancelAtEndSubscription);
       mockHandleSubscriptionChange.mockResolvedValue(true);
 
       const request = createMockRequest({});
@@ -385,12 +552,68 @@ describe('Stripe Webhook API Integration Tests', () => {
     });
   });
 
+  describe('subscription events without billing period (API 2025-05-28.basil)', () => {
+    it('should sync the subscription retrieved with the pinned client, not the event object', async () => {
+      const eventSubscription = createBasilEventSubscription({ status: 'past_due' });
+      const retrieved = createMockSubscription({ status: 'past_due' });
+      const event = createMockEvent('customer.subscription.updated', eventSubscription);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(retrieved);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(mockStripe.subscriptions.retrieve).toHaveBeenCalledWith('sub_test_123');
+      expect(mockHandleSubscriptionChange).toHaveBeenCalledTimes(1);
+      const synced = mockHandleSubscriptionChange.mock.calls[0][0];
+      expect(synced.status).toBe('past_due');
+      expect(synced.current_period_start).toEqual(expect.any(Number));
+      expect(synced.current_period_end).toEqual(expect.any(Number));
+    });
+
+    it('should sync a deleted subscription with its billing period', async () => {
+      const eventSubscription = createBasilEventSubscription({ status: 'canceled' });
+      const retrieved = createMockSubscription({ status: 'canceled' });
+      const event = createMockEvent('customer.subscription.deleted', eventSubscription);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(retrieved);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(mockStripe.subscriptions.retrieve).toHaveBeenCalledWith('sub_test_123');
+      const synced = mockHandleSubscriptionChange.mock.calls[0][0];
+      expect(synced.status).toBe('canceled');
+      expect(synced.current_period_end).toEqual(expect.any(Number));
+    });
+
+    it('should return 500 so Stripe retries when the subscription cannot be retrieved', async () => {
+      const event = createMockEvent(
+        'customer.subscription.updated',
+        createBasilEventSubscription()
+      );
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockRejectedValue(new Error('Stripe is unreachable'));
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(500);
+      expect(mockHandleSubscriptionChange).not.toHaveBeenCalled();
+    });
+  });
+
   describe('customer.subscription.deleted Event', () => {
     it('should process subscription deletion', async () => {
       const subscription = createMockSubscription({ status: 'canceled' });
       const event = createMockEvent('customer.subscription.deleted', subscription);
 
       mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
       mockHandleSubscriptionChange.mockResolvedValue(true);
 
       const request = createMockRequest({});
@@ -458,6 +681,45 @@ describe('Stripe Webhook API Integration Tests', () => {
           stripeSubscriptionId: 'sub_test_123',
         })
       );
+    });
+
+    it('should process an invoice that names its subscription under parent (API basil)', async () => {
+      const subscription = createMockSubscription();
+      const event = createMockEvent('invoice.payment_succeeded', createBasilInvoice());
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
+      mockStripe.customers.retrieve.mockResolvedValue(createMockCustomer());
+      prismaMock.tenant.findUnique.mockResolvedValue(createMockTenant() as any);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+      mockNotifyNewSubscriptionPayment.mockResolvedValue({ success: true });
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(mockStripe.subscriptions.retrieve).toHaveBeenCalledWith('sub_test_123');
+      expect(mockHandleSubscriptionChange).toHaveBeenCalledWith(subscription);
+      expect(mockNotifyNewSubscriptionPayment).toHaveBeenCalledWith(
+        expect.objectContaining({ stripeSubscriptionId: 'sub_test_123', planAmount: 59900 })
+      );
+    });
+
+    it('should look up the clinic owner by staff position', async () => {
+      const event = createMockEvent('invoice.payment_succeeded', createMockInvoice());
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(createMockSubscription());
+      mockStripe.customers.retrieve.mockResolvedValue(createMockCustomer());
+      prismaMock.tenant.findUnique.mockResolvedValue(createMockTenant() as any);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
+      mockNotifyNewSubscriptionPayment.mockResolvedValue({ success: true });
+
+      await POST(createMockRequest({}));
+
+      expect(prismaMock.tenant.findUnique).toHaveBeenCalledWith({
+        where: { id: 'tenant-1' },
+        include: { staff: OWNER_STAFF_QUERY },
+      });
     });
 
     it('should handle notification failure gracefully', async () => {
@@ -583,6 +845,51 @@ describe('Stripe Webhook API Integration Tests', () => {
       // Should not try to sync subscription on failed payment
       expect(mockHandleSubscriptionChange).not.toHaveBeenCalled();
     });
+
+    it('should report the subscription of a failed invoice that names it under parent (API basil)', async () => {
+      const event = createMockEvent(
+        'invoice.payment_failed',
+        createBasilInvoice({ status: 'open', amount_due: 59900 })
+      );
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.customers.retrieve.mockResolvedValue(createMockCustomer());
+      prismaMock.tenant.findUnique.mockResolvedValue(createMockTenant() as any);
+      mockNotifyPaymentFailed.mockResolvedValue({ success: true });
+
+      await POST(createMockRequest({}));
+
+      expect(mockNotifyPaymentFailed).toHaveBeenCalledWith(
+        expect.objectContaining({ stripeSubscriptionId: 'sub_test_123' })
+      );
+    });
+
+    it('should notify Vetify with the clinic owner found by staff position', async () => {
+      const failedInvoice = createMockInvoice({ status: 'open', amount_due: 59900 });
+      const event = createMockEvent('invoice.payment_failed', failedInvoice);
+
+      mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.customers.retrieve.mockResolvedValue(createMockCustomer());
+      prismaMock.tenant.findUnique.mockResolvedValue(createMockTenant() as any);
+      mockNotifyPaymentFailed.mockResolvedValue({ success: true });
+
+      const response = await POST(createMockRequest({}));
+
+      expect(response.status).toBe(200);
+      expect(prismaMock.tenant.findUnique).toHaveBeenCalledWith({
+        where: { id: 'tenant-1' },
+        include: { staff: OWNER_STAFF_QUERY },
+      });
+      expect(mockNotifyPaymentFailed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tenantName: 'Test Clinic',
+          userName: 'Test Owner',
+          userEmail: 'owner@test.com',
+          invoiceId: 'in_test_123',
+          amountDue: 59900,
+        })
+      );
+    });
   });
 
   describe('Unknown Event Types', () => {
@@ -632,6 +939,7 @@ describe('Stripe Webhook API Integration Tests', () => {
       const event = createMockEvent('customer.subscription.updated', subscription);
 
       mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
       mockHandleSubscriptionChange.mockRejectedValue(new Error('Database error'));
 
       const request = createMockRequest({});
@@ -647,6 +955,7 @@ describe('Stripe Webhook API Integration Tests', () => {
       const event = createMockEvent('customer.subscription.updated', subscription);
 
       mockStripe.webhooks.constructEvent.mockReturnValue(event);
+      mockStripe.subscriptions.retrieve.mockResolvedValue(subscription);
       mockHandleSubscriptionChange.mockRejectedValue('String error');
 
       const request = createMockRequest({});
@@ -700,18 +1009,18 @@ describe('Stripe Webhook API Integration Tests', () => {
         data: [subscription, duplicate1, duplicate2],
       });
       mockStripe.subscriptions.cancel.mockResolvedValue({});
-      mockHandleSubscriptionChange.mockResolvedValue(undefined);
+      mockHandleSubscriptionChange.mockResolvedValue(true);
 
       const request = createMockRequest({});
       await POST(request);
 
-      // Should cancel both duplicates, each with its own idempotency key (Fase D)
+      // Should cancel both duplicates, each with its own idempotency key
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledTimes(2);
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_dup_1', undefined, {
-        idempotencyKey: 'cancel-dup:evt_test_123:sub_dup_1',
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_dup_1',
       });
       expect(mockStripe.subscriptions.cancel).toHaveBeenCalledWith('sub_dup_2', undefined, {
-        idempotencyKey: 'cancel-dup:evt_test_123:sub_dup_2',
+        idempotencyKey: 'cancel-superseded:sub_test_123:sub_dup_2',
       });
     });
 

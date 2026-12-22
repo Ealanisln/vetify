@@ -3,6 +3,7 @@ import { createCheckoutSessionForAPI, getPriceByLookupKey, getPlanKeyByPriceId }
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 import { prisma } from '../../../lib/prisma';
 import { findOrCreateUser } from '../../../lib/db/queries/users';
+import { staffAccessDeniedResponse } from '../../../lib/staff-access';
 import { getStripePriceIdForPlan } from '../../../lib/pricing-config';
 import { resolveReferralCode } from '../../../lib/referrals/queries';
 
@@ -77,6 +78,11 @@ export async function POST(request: NextRequest) {
     } catch (error) {
       console.error('Error syncing user:', error);
       return NextResponse.json({ error: 'Error syncing user' }, { status: 500 });
+    }
+
+    // Deactivated or removed staff cannot buy or change the clinic's plan
+    if (user.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
     }
 
     // Buscar tenant del usuario

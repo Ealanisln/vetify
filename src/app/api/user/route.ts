@@ -27,6 +27,17 @@ export async function GET() {
     return new NextResponse("Error syncing user", { status: 500 });
   }
 
+  // Deactivated or removed staff keep their identity (the navbar needs it to
+  // offer sign out) but get nothing about the clinic
+  if (user.clinicAccess?.denied) {
+    return NextResponse.json({
+      ...user,
+      tenantId: null,
+      tenant: null,
+      subscription: null,
+    });
+  }
+
   // Enhance response with subscription details from tenant
   const response = {
     ...user,

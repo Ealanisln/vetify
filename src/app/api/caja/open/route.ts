@@ -3,6 +3,7 @@ import { requireAuth } from '../../../../lib/auth';
 import { prisma } from '../../../../lib/prisma';
 import { checkCashRegisterLimit, checkShiftManagementAccess } from '../../../../lib/plan-limits';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const openDrawerSchema = z.object({
   tenantId: z.string(),
@@ -101,6 +102,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ...drawer, shift }, { status: 201 });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error en POST /api/caja/open:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },

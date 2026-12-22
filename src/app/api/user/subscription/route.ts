@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
-import { prisma } from '../../../../lib/prisma';
 import { stripe } from '../../../../lib/payments/stripe';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET() {
   try {
@@ -16,28 +17,13 @@ export async function GET() {
     }
 
     // Obtener el tenant del usuario
-    const tenant = await prisma.tenant.findFirst({
-      where: {
-        users: {
-          some: {
-            id: user.id
-          }
-        }
-      },
-      select: {
-        id: true,
-        name: true,
-        stripeCustomerId: true,
-        stripeSubscriptionId: true,
-        stripeProductId: true,
-        planName: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
-        isTrialPeriod: true,
-        trialEndsAt: true,
-        status: true
-      }
-    });
+    const dbUser = await findUserById(user.id);
+
+    if (dbUser?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
+
+    const tenant = dbUser?.tenant;
 
     if (!tenant) {
       return NextResponse.json(

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { cancelInventoryTransfer } from '@/lib/locations';
 import { createSecureResponse, createSecureErrorResponse } from '@/lib/security/input-sanitization';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,7 @@ export async function PATCH(
       message: 'Transferencia cancelada exitosamente',
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('[INVENTORY_TRANSFERS] Failed to cancel transfer:', error);
 
     // Handle specific error messages

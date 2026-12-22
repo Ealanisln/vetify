@@ -3,6 +3,8 @@ import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { prisma } from '@/lib/prisma';
 import { parsePagination } from '@/lib/security/validation-schemas';
 import { checkFeatureAccess } from '@/app/actions/subscription';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 interface RotationMetrics {
   itemId: string;
@@ -53,10 +55,11 @@ export async function GET(request: Request): Promise<NextResponse<RotationAnalyt
       );
     }
 
-    const userWithTenant = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: { tenant: true }
-    });
+    const userWithTenant = await findUserById(user.id);
+
+    if (userWithTenant?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
 
     if (!userWithTenant?.tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });

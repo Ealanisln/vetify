@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { completeWeek } from '@/lib/business-hours';
 import { getClinicTimeZone } from '@/lib/clinic-timezone';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 /**
  * Read-only weekly schedule for the appointments calendar.
@@ -48,6 +49,7 @@ export async function GET() {
       },
     });
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching calendar business hours:', error);
     return NextResponse.json(
       { success: false, error: 'Error al cargar el horario de la clínica' },

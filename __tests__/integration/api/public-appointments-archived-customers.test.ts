@@ -7,6 +7,11 @@ import { NextRequest } from 'next/server';
 // Calls the real route and the real customer identification; only Prisma is
 // replaced by in-memory tables that honour the filters it receives.
 
+// The clinic notice has its own tests; these tables hold no staff to notify.
+jest.mock('@/lib/email/booking-request-notification', () => ({
+  notifyClinicOfBookingRequest: jest.fn().mockResolvedValue({ sent: 0, failed: 0 }),
+}));
+
 function createMockRequest(body: Record<string, unknown>): NextRequest {
   return {
     json: () => Promise.resolve(body),

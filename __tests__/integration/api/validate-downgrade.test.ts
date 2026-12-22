@@ -69,6 +69,10 @@ describe('Validate Downgrade API Integration Tests', () => {
     jest.clearAllMocks();
     mockGetUser.mockResolvedValue({ id: 'kinde-user-1' });
     jest.spyOn(console, 'log').mockImplementation();
+
+    // The signed-in user is the clinic owner (its first user): fixtures carry
+    // no staff row, and only the owner may use a clinic without one
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'user-1' } as any);
     jest.spyOn(console, 'error').mockImplementation();
   });
 
@@ -271,6 +275,8 @@ describe('Validate Downgrade API Integration Tests', () => {
 
         await POST(createMockRequest({ targetPlanKey: 'BASICO' }));
 
+        // One query: tenant, plan and the caller's own staff row in the clinic
+        expect(prismaMock.user.findUnique).toHaveBeenCalledTimes(1);
         expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
           where: { id: 'kinde-user-1' },
           include: {
@@ -279,6 +285,7 @@ describe('Validate Downgrade API Integration Tests', () => {
                 tenantSubscription: {
                   include: { plan: true },
                 },
+                staff: expect.objectContaining({ where: { userId: 'kinde-user-1' }, take: 1 }),
               },
             },
           },
@@ -317,7 +324,8 @@ describe('Validate Downgrade API Integration Tests', () => {
         const data = await response.json();
 
         expect(response.status).toBe(500);
-        expect(data.details).toBe(errorMessage);
+        // The shared user query prefixes the cause
+        expect(data.details).toContain(errorMessage);
       });
 
       it('should log error on failure', async () => {

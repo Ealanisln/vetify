@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
-import { getTenantByUserId } from '../../../../lib/tenant';
+import { findUserById } from '@/lib/db/queries/users';
+import { staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function GET() {
   try {
@@ -13,7 +14,13 @@ export async function GET() {
     }
 
     // Obtener tenant del usuario
-    const tenant = await getTenantByUserId(kindeUser.id);
+    const user = await findUserById(kindeUser.id);
+
+    if (user?.clinicAccess?.denied) {
+      return staffAccessDeniedResponse();
+    }
+
+    const tenant = user?.tenant;
 
     if (!tenant) {
       return NextResponse.json({ error: 'No tenant found' }, { status: 404 });

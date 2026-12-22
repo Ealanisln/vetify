@@ -82,6 +82,10 @@ describe('Subscription Server Actions Integration Tests', () => {
     mockIsAuthenticated.mockResolvedValue(true);
     mockGetUser.mockResolvedValue({ id: 'kinde-user-1' });
     jest.spyOn(console, 'log').mockImplementation();
+
+    // The signed-in user is the clinic owner (its first user): fixtures carry
+    // no staff row, and only the owner may use a clinic without one
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'user-1' } as any);
     jest.spyOn(console, 'error').mockImplementation();
   });
 
@@ -221,6 +225,53 @@ describe('Subscription Server Actions Integration Tests', () => {
 
         expect(result?.isActive).toBe(false);
         expect(result?.status).toBe('CANCELED');
+      });
+    });
+
+    describe('Payment Grace Period', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+
+      it('should stay active for PAST_DUE within 7 days of the failed renewal', async () => {
+        const user = createMockUser();
+        user.tenant.subscriptionStatus = 'PAST_DUE';
+        user.tenant.tenantSubscription = createMockTenantSubscription({
+          status: 'PAST_DUE',
+          currentPeriodStart: new Date(Date.now() - 2 * DAY),
+        });
+        prismaMock.user.findUnique.mockResolvedValue(user as any);
+
+        const result = await getSubscriptionStatus();
+
+        expect(result?.isActive).toBe(true);
+        expect(result?.status).toBe('PAST_DUE');
+      });
+
+      it('should be inactive for PAST_DUE after the 7 days', async () => {
+        const user = createMockUser();
+        user.tenant.subscriptionStatus = 'PAST_DUE';
+        user.tenant.tenantSubscription = createMockTenantSubscription({
+          status: 'PAST_DUE',
+          currentPeriodStart: new Date(Date.now() - 8 * DAY),
+        });
+        prismaMock.user.findUnique.mockResolvedValue(user as any);
+
+        const result = await getSubscriptionStatus();
+
+        expect(result?.isActive).toBe(false);
+      });
+
+      it('should give UNPAID no grace', async () => {
+        const user = createMockUser();
+        user.tenant.subscriptionStatus = 'UNPAID';
+        user.tenant.tenantSubscription = createMockTenantSubscription({
+          status: 'UNPAID',
+          currentPeriodStart: new Date(Date.now() - 2 * DAY),
+        });
+        prismaMock.user.findUnique.mockResolvedValue(user as any);
+
+        const result = await getSubscriptionStatus();
+
+        expect(result?.isActive).toBe(false);
       });
     });
 

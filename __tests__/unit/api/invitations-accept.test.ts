@@ -108,6 +108,65 @@ describe('POST /api/invitations/accept', () => {
 
     await POST(request({ token: 'tok-1' }));
 
-    expect(mockGetUser).toHaveBeenCalledWith({ autoAcceptInvitations: false });
+    expect(mockGetUser).toHaveBeenCalledWith(
+      expect.objectContaining({ autoAcceptInvitations: false })
+    );
+  });
+
+  it('lets a removed person who is still linked to the clinic accept a new invitation', async () => {
+    mockGetUser.mockResolvedValue({
+      id: 'user-1',
+      email: 'ana@example.com',
+      tenantId: 'tenant-1',
+      clinicAccess: { staff: null, isOwner: false, denied: 'REMOVED' },
+    });
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1' } as any);
+
+    const res = await POST(request({ token: 'tok-1' }));
+    const body = await res.json();
+
+    // The denial must not stop them before the invitation is read
+    expect(mockGetUser).toHaveBeenCalledWith(expect.objectContaining({ allowDeniedStaff: true }));
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ success: true, staffId: 'staff-1' });
+    expect(prismaMock.staff.update).toHaveBeenCalledWith({
+      where: { id: 'staff-1' },
+      data: { userId: 'user-1' },
+    });
+  });
+
+  it('does not let a deactivated staff member get back in through an invitation', async () => {
+    mockGetUser.mockResolvedValue({
+      id: 'user-1',
+      email: 'ana@example.com',
+      tenantId: 'tenant-1',
+      clinicAccess: { staff: { id: 'staff-old', isActive: false }, isOwner: false, denied: 'INACTIVE' },
+    });
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1' } as any);
+    // Their deactivated row is still linked to the account
+    prismaMock.staff.findUnique.mockImplementation((async (args: any) =>
+      args.where.id === 'staff-1' ? { userId: null } : { id: 'staff-old' }) as any);
+
+    const res = await POST(request({ token: 'tok-1' }));
+    const body = await res.json();
+
+    expect(res.status).toBe(409);
+    expect(body.code).toBe('USER_ALREADY_LINKED');
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not report success for an already accepted invitation when access is disabled', async () => {
+    mockGetUser.mockResolvedValue({
+      id: 'user-1',
+      email: 'ana@example.com',
+      tenantId: 'tenant-1',
+      clinicAccess: { staff: null, isOwner: false, denied: 'REMOVED' },
+    });
+    prismaMock.tenantInvitation.findUnique.mockResolvedValue({ ...invitation, status: 'ACCEPTED' } as any);
+
+    const res = await POST(request({ token: 'tok-1' }));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).success).toBe(false);
   });
 });

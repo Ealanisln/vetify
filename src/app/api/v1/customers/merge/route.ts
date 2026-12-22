@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { z } from 'zod';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 const mergeRequestSchema = z.object({
   primaryId: z.string().uuid(),
@@ -153,6 +154,7 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error merging customers:', error);
 
     if (error instanceof z.ZodError) {
@@ -234,6 +236,7 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error getting merge preview:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

@@ -10,6 +10,7 @@ import {
 } from '../../../lib/customers';
 import { spanishValidationError } from '@/lib/validations/spanish-errors';
 import { parsePaginationParams, parseSortParams, createPaginatedResponse } from '@/lib/pagination';
+import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,6 +23,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(customer, { status: 201 });
 
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     if (error instanceof ZodError) {
       return NextResponse.json(spanishValidationError(error, CUSTOMER_FIELD_LABELS), { status: 400 });
     }
@@ -74,6 +76,7 @@ export async function GET(request: NextRequest) {
     // Backwards compatible response (shouldn't happen with pagination)
     return NextResponse.json(result);
   } catch (error) {
+    if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
     console.error('Error fetching customers:', error);
     return NextResponse.json(
       { message: 'Error interno del servidor' },
