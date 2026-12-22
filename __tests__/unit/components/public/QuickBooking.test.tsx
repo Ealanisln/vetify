@@ -61,8 +61,8 @@ jest.mock('@/lib/color-utils', () => ({
   }),
 }));
 
-// date-format is not mocked: the confirmation must show the day through the
-// real helper (#320).
+// date-format is not mocked: the confirmation shows the day through the real
+// helper. The timezone case (#320) lives in QuickBooking.preferred-date-timezone.test.tsx.
 
 // Mock fetch
 const mockFetch = jest.fn();
@@ -674,55 +674,6 @@ describe('QuickBooking', () => {
         expect(screen.getByText(/detalles de tu solicitud/i)).toBeInTheDocument();
         expect(screen.getByText('Juan García')).toBeInTheDocument();
         expect(screen.getByText('Firulais')).toBeInTheDocument();
-      });
-    });
-
-    // Issue #320: the picked day was parsed as UTC midnight and printed in
-    // local time, so anyone west of UTC saw the day before.
-    describe('preferred date west of UTC', () => {
-      const originalTz = process.env.TZ;
-
-      beforeEach(() => {
-        process.env.TZ = 'America/Mexico_City';
-      });
-
-      afterEach(() => {
-        process.env.TZ = originalTz;
-      });
-
-      it('should show the same day the client picked', async () => {
-        const okResponse = (data: unknown) => ({
-          ok: true,
-          json: () => Promise.resolve({ success: true, data }),
-        });
-        mockFetch
-          .mockResolvedValueOnce(
-            okResponse({ date: '2026-12-23', workingDay: true, availableSlots: [] })
-          )
-          .mockResolvedValue(
-            okResponse({
-              appointmentRequest: { id: 'appt-1', petName: 'Firulais', service: 'Consulta', status: 'PENDING' },
-            })
-          );
-
-        render(<QuickBooking tenant={defaultTenant} />);
-
-        await act(async () => {
-          fireEvent.change(screen.getByLabelText(/nombre completo/i), { target: { value: 'Juan García' } });
-          fireEvent.change(screen.getByLabelText(/teléfono/i), { target: { value: '5551234567' } });
-          fireEvent.change(screen.getByPlaceholderText(/nombre de tu mascota/i), { target: { value: 'Firulais' } });
-          fireEvent.change(screen.getByLabelText(/fecha preferida/i), { target: { value: '2026-12-23' } });
-        });
-
-        await act(async () => {
-          fireEvent.click(screen.getByRole('button', { name: 'Solicitar Cita' }));
-        });
-
-        await waitFor(() => {
-          expect(screen.getByText(/detalles de tu solicitud/i)).toBeInTheDocument();
-        });
-        expect(screen.getByText(/23.*dic.*2026/i)).toBeInTheDocument();
-        expect(screen.queryByText(/22.*dic.*2026/i)).not.toBeInTheDocument();
       });
     });
 

@@ -1,6 +1,11 @@
 /**
+ * @jest-environment ./__tests__/utils/jsdom-timezone-environment.cjs
+ * @timezone America/Mexico_City
+ *
  * Issue #320: an expiration date captured as 05/Ene/2027 was listed as
- * 4/1/2027, because the stored UTC midnight was printed in local time.
+ * 4/1/2027, because the stored UTC midnight was printed in local time. This
+ * file runs in Mexico City time whatever the machine's zone is (CI runs in
+ * UTC, where the bug cannot show).
  */
 import {
   daysUntilExpiration,
@@ -9,16 +14,6 @@ import {
 } from '@/components/inventory/expiration';
 
 describe('inventory expiration dates west of UTC (#320)', () => {
-  const originalTz = process.env.TZ;
-
-  beforeAll(() => {
-    process.env.TZ = 'America/Mexico_City';
-  });
-
-  afterAll(() => {
-    process.env.TZ = originalTz;
-  });
-
   it('runs in a timezone where the bug shows', () => {
     // UTC midnight of Jan 5 is still Jan 4 in Mexico City.
     expect(new Date('2027-01-05T00:00:00.000Z').getDate()).toBe(4);
