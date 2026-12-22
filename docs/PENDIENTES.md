@@ -156,6 +156,13 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [ ] Menores: ventas en la ficha del cliente, 500 en vez de 400 en el API de caja, cajero responsable que se descarta, "Cajas del Día" con todo el historial, tarjetas que tardan 30 s, desborde a 375 px, `alert()` nativo, formato de montos y encabezado en el ticket impreso. _#317._
 - [ ] Falta probar: turnos y entrega de turno (dependen de #311), segunda caja en la misma ubicación, venta después de las 18:00 con caja abierta antes, e impresión en impresora física.
 
+**Repaso de inventario, equipo, reserva pública y exportaciones (21/Dic):** misma clínica de prueba. Funcionan: alta y edición de producto, alta de personal e invitación, validación de correo repetido, página pública, solicitud de cita (llega al Dashboard y crea al cliente), exportar Resumen, Clientes y Servicios en CSV, y el código QR en PDF, PNG y SVG. Modo oscuro limpio en 12 pantallas, en escritorio y a 375 px. Lo que salió:
+- [ ] Reportes por Ubicación no carga: filtra citas con un estado que no existe (`src/lib/reports-location.ts:420`) y muestra el error de la base. Bloquea el PDF por ubicación y el comparativo. _#318._
+- [ ] "Exportar Ingresos" no descarga nada: `TypeError` en `AdvancedReportsSection.tsx`. _#319._
+- [ ] La confirmación de la reserva pública y el vencimiento en inventario muestran un día antes del capturado. _#320._
+- [ ] Inventario: signos y neto mal en Movimientos, "Vendido (90d)" negativo, pestaña Vencimientos vacía con un producto por vencer, y otros menores. _#321._
+- [ ] Falta probar: el correo de invitación y aceptar la invitación (no hay acceso al buzón), el PDF por ubicación (depende de #318), el PDF de Reportes de Caja (depende de #311) y gestos táctiles en un teléfono real.
+
 **La red de pruebas:**
 - [x] Sesión de prueba para E2E. En lugar de `/api/test-auth`, el job de E2E apunta `KINDE_ISSUER_URL` a un issuer falso en `127.0.0.1` que firma los tokens; el código de auth de la app no cambia. Guardas: `TEST_AUTH_ENABLED`, sin `VERCEL`/`VERCEL_ENV` y un secreto aleatorio por corrida. _PR #255._
 - [x] `data-testid` alineados en los specs de settings y sin los `if (isVisible)`. _PR #255._
