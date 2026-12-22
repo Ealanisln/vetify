@@ -166,8 +166,9 @@ export interface InlineSegment {
 
 // Leftmost match wins, so asterisks inside a code span are never read as bold.
 // Links only match http(s) targets; anything else stays as plain text.
+// No lookbehind: this runs in the browser and Safari before 16.4 cannot parse it.
 const INLINE_PATTERN =
-  /`([^`]+)`|\*\*(?=\S)(.+?)(?<=\S)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  /`([^`]+)`|\*\*(\S(?:.*?\S)?)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 
 /**
  * Split a changelog item into segments for **bold**, `code` and [links](url).
