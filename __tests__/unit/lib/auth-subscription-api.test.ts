@@ -85,4 +85,20 @@ describe('requireActiveSubscriptionApi', () => {
       '/dashboard/settings?tab=subscription&reason=trial_expired'
     );
   });
+
+  it('redirects an expired paid plan with reason=subscription_expired (#301)', async () => {
+    mockFindOrCreateUser.mockResolvedValue(
+      buildUser({
+        subscriptionStatus: 'ACTIVE',
+        isTrialPeriod: false,
+        trialEndsAt: null,
+        subscriptionEndsAt: new Date(Date.now() - 40 * DAY),
+      })
+    );
+
+    await expect(requireActiveSubscription()).rejects.toThrow('NEXT_REDIRECT');
+    expect(mockRedirect).toHaveBeenCalledWith(
+      '/dashboard/settings?tab=subscription&reason=subscription_expired'
+    );
+  });
 });

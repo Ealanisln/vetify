@@ -445,7 +445,7 @@ describe('Sidebar', () => {
       // Previously, all items were shown during loading causing a "flash"
       const allNavItems = ['Dashboard', 'Clientes', 'Mascotas', 'Ubicaciones',
         'Punto de Venta', 'Caja', 'Inventario', 'Historia Clínica', 'Citas',
-        'Testimonios', 'Reportes', 'Equipo', 'Configuración'];
+        'Testimonios', 'Reportes', 'Personal', 'Configuración'];
 
       allNavItems.forEach(item => {
         expect(screen.queryByText(item)).not.toBeInTheDocument();

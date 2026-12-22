@@ -172,14 +172,14 @@ describe('InstallPrompt', () => {
       expect(screen.getByRole('button', { name: /Instalar/i })).toBeInTheDocument();
     });
 
-    it('should show "Mas tarde" button', async () => {
+    it('should show "Más tarde" button', async () => {
       render(<InstallPrompt />);
 
       await act(async () => {
         jest.advanceTimersByTime(4000);
       });
 
-      expect(screen.getByRole('button', { name: /Mas tarde/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Más tarde/i })).toBeInTheDocument();
     });
 
     it('should show description text', async () => {
@@ -189,7 +189,7 @@ describe('InstallPrompt', () => {
         jest.advanceTimersByTime(4000);
       });
 
-      expect(screen.getByText(/acceso rapido y uso sin conexion/i)).toBeInTheDocument();
+      expect(screen.getByText(/acceso rápido y uso sin conexión/i)).toBeInTheDocument();
     });
 
     it('should call promptInstall when install button is clicked', async () => {
@@ -206,14 +206,14 @@ describe('InstallPrompt', () => {
       });
     });
 
-    it('should call dismiss when "Mas tarde" is clicked', async () => {
+    it('should call dismiss when "Más tarde" is clicked', async () => {
       render(<InstallPrompt />);
 
       await act(async () => {
         jest.advanceTimersByTime(4000);
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Mas tarde/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Más tarde/i }));
 
       expect(mockDismiss).toHaveBeenCalled();
     });
@@ -260,7 +260,7 @@ describe('InstallPrompt', () => {
         jest.advanceTimersByTime(4000);
       });
 
-      expect(screen.getByText(/Toca el boton/i)).toBeInTheDocument();
+      expect(screen.getByText(/Toca el botón/i)).toBeInTheDocument();
       expect(screen.getByText(/Compartir/i)).toBeInTheDocument();
     });
 
@@ -432,6 +432,66 @@ describe('InstallPrompt', () => {
       });
 
       expect(container.firstChild).toBeNull();
+    });
+  });
+
+  // #307: the prompt sat centred over the form on Nuevo Cliente (covering
+  // Notas and Mascotas).
+  describe('Does not cover content (#307)', () => {
+    const installable = {
+      isInstallable: true,
+      isIOS: false,
+      isStandalone: false,
+      isDismissed: false,
+      promptInstall: mockPromptInstall,
+      dismiss: mockDismiss,
+    };
+
+    it.each([
+      '/dashboard/customers/new',
+      '/dashboard/pets/new',
+      '/dashboard/appointments/new',
+      '/dashboard/customers/abc123/edit',
+      '/dashboard/pets/abc123/consultation/new',
+    ])('stays hidden on the form screen %s', async (pathname) => {
+      mockUsePathname.mockReturnValue(pathname);
+      mockUsePWAInstall.mockReturnValue(installable);
+
+      const { container } = render(<InstallPrompt />);
+
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+
+      expect(container.firstChild).toBeNull();
+    });
+
+    it('hides at once when the user opens a form with the prompt already on screen', async () => {
+      mockUsePathname.mockReturnValue('/dashboard/customers');
+      mockUsePWAInstall.mockReturnValue(installable);
+
+      const { container, rerender } = render(<InstallPrompt />);
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+      expect(screen.getByText('Instalar Vetify')).toBeInTheDocument();
+
+      mockUsePathname.mockReturnValue('/dashboard/customers/new');
+      rerender(<InstallPrompt />);
+
+      expect(container.firstChild).toBeNull();
+    });
+
+    it('still shows on list screens', async () => {
+      mockUsePathname.mockReturnValue('/dashboard/customers');
+      mockUsePWAInstall.mockReturnValue(installable);
+
+      render(<InstallPrompt />);
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+
+      expect(screen.getByText('Instalar Vetify')).toBeInTheDocument();
     });
   });
 });

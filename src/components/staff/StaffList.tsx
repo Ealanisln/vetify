@@ -15,11 +15,16 @@ import {
   CheckCircleIcon,
   ClockIcon
 } from '@heroicons/react/24/outline';
-import { format } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 import { es } from 'date-fns/locale';
 import StaffModal from './StaffModal';
 import { toast } from 'sonner';
 import { StaffPosition, POSITION_LABELS_ES, type StaffPositionType } from '@/lib/staff-positions';
+import { DEFAULT_CLINIC_TIME_ZONE } from '@/lib/clinic-timezone';
+
+/** "1 cita", "0 citas", "3 citas" */
+const countLabel = (count: number, singular: string, plural: string) =>
+  `${count} ${count === 1 ? singular : plural}`;
 
 interface Location {
   id: string;
@@ -61,9 +66,20 @@ interface StaffListProps {
     totalPages: number;
   };
   canWrite?: boolean;
+  /**
+   * Clinic timezone for the dates shown. Formatting in a fixed zone (not the
+   * server's or the browser's) keeps the server render and the hydrated
+   * markup identical.
+   */
+  timeZone?: string;
 }
 
-export default function StaffList({ initialStaff, pagination: initialPagination, canWrite = true }: StaffListProps) {
+export default function StaffList({
+  initialStaff,
+  pagination: initialPagination,
+  canWrite = true,
+  timeZone = DEFAULT_CLINIC_TIME_ZONE,
+}: StaffListProps) {
   const [staff, setStaff] = useState<StaffMember[]>(initialStaff);
   const [pagination, setPagination] = useState(initialPagination);
   const [loading, setLoading] = useState(false);
@@ -463,14 +479,14 @@ export default function StaffList({ initialStaff, pagination: initialPagination,
                           </div>
                         )}
                         <div>
-                          <span className="font-medium">Agregado:</span> {format(new Date(staffMember.createdAt), 'd MMM yyyy', { locale: es })}
+                          <span className="font-medium">Agregado:</span> {formatInTimeZone(new Date(staffMember.createdAt), timeZone, 'd MMM yyyy', { locale: es })}
                         </div>
                       </div>
 
                       <div className="flex items-center gap-4 mt-3 text-xs text-gray-500 dark:text-gray-400">
-                        <span>{staffMember._count.appointments} citas</span>
-                        <span>{staffMember._count.medicalHistories} historiales</span>
-                        <span>{staffMember._count.Sale} ventas</span>
+                        <span>{countLabel(staffMember._count.appointments, 'cita', 'citas')}</span>
+                        <span>{countLabel(staffMember._count.medicalHistories, 'historial', 'historiales')}</span>
+                        <span>{countLabel(staffMember._count.Sale, 'venta', 'ventas')}</span>
                       </div>
 
                       {/* Access Status */}

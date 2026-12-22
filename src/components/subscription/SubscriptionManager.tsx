@@ -213,7 +213,7 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
         icon: XCircle,
         color: 'bg-red-100 text-red-800 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-800',
         text: 'Expirada',
-        description: 'Tu subscripción ha expirado. Suscríbete para recuperar el acceso.'
+        description: 'Tu suscripción ha expirado. Suscríbete para recuperar el acceso.'
       };
     }
 
@@ -224,8 +224,8 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
         color: 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-950/30 dark:text-yellow-300 dark:border-yellow-800',
         text: 'Cancelación programada',
         description: subscriptionEndsAt
-          ? `Tu subscripción terminará el ${format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es })}. Puedes reactivarla desde el portal.`
-          : 'Tu subscripción terminará al final del periodo actual. Puedes reactivarla desde el portal.'
+          ? `Tu suscripción terminará el ${format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es })}. Puedes reactivarla desde el portal.`
+          : 'Tu suscripción terminará al final del periodo actual. Puedes reactivarla desde el portal.'
       };
     }
 
@@ -235,7 +235,7 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
           icon: CheckCircle,
           color: 'bg-green-100 text-green-800 border-green-200',
           text: 'Activa',
-          description: 'Tu subscripción está activa y al día'
+          description: 'Tu suscripción está activa y al día'
         };
       case 'TRIALING':
         return {
@@ -258,14 +258,14 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
           icon: XCircle,
           color: 'bg-red-100 text-red-800 border-red-200',
           text: 'Cancelada',
-          description: 'La subscripción ha sido cancelada'
+          description: 'La suscripción ha sido cancelada'
         };
       default:
         return {
           icon: XCircle,
           color: 'bg-gray-100 text-gray-800 border-gray-200',
           text: 'Inactiva',
-          description: 'No tienes una subscripción activa'
+          description: 'No tienes una suscripción activa'
         };
     }
   };
@@ -294,7 +294,7 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
                 <StatusIcon className={`h-6 w-6 ${isTrialExpired || isSubscriptionExpired ? 'text-red-600 dark:text-red-400' : isInTrial ? 'text-blue-600 dark:text-blue-400' : needsPayment || isCancelScheduled ? 'text-yellow-600 dark:text-yellow-400' : 'text-green-600 dark:text-green-400'}`} />
               </div>
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Estado de la Subscripción</p>
+                <p className="text-sm font-medium text-muted-foreground">Estado de la Suscripción</p>
                 <h3 className="text-2xl font-bold">{statusConfig.text}</h3>
               </div>
             </div>
@@ -413,10 +413,10 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
                 </div>
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-red-900 dark:text-red-100">
-                    Subscripción Expirada
+                    Suscripción Expirada
                   </p>
                   <p className="text-xs text-red-700 dark:text-red-300 mt-1">
-                    Tu subscripción expiró el{' '}
+                    Tu suscripción expiró el{' '}
                     <span className="font-semibold">
                       {format(new Date(tenant.subscriptionEndsAt), 'dd MMMM yyyy', { locale: es })}
                     </span>
@@ -436,7 +436,7 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
                 </div>
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-yellow-900 dark:text-yellow-100">
-                    {isPastDue ? 'Pago Requerido' : 'Subscripción Cancelada'}
+                    {isPastDue ? 'Pago Requerido' : 'Suscripción Cancelada'}
                   </p>
                   <p className="text-xs text-yellow-700 dark:text-yellow-300 mt-1">
                     {isPastDue && paymentGraceEndsAt ? (
@@ -449,7 +449,7 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
                       </>
                     ) : isPastDue
                       ? 'Actualiza tu método de pago para evitar la interrupción del servicio'
-                      : 'Tu subscripción ha sido cancelada. Reactiva para continuar usando todas las funciones'
+                      : 'Tu suscripción ha sido cancelada. Reactiva para continuar usando todas las funciones'
                     }
                   </p>
                 </div>
@@ -479,7 +479,7 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
                 ) : (
                   <div className="flex items-center gap-2">
                     <ExternalLink className="h-5 w-5" />
-                    {needsPayment ? 'Actualizar Pago' : 'Gestionar Subscripción'}
+                    {needsPayment ? 'Actualizar Pago' : 'Gestionar Suscripción'}
                   </div>
                 )}
               </Button>
@@ -516,12 +516,12 @@ export function SubscriptionManager({ tenant, isActiveSubscription }: Subscripti
               {isTrialExpired
                 ? 'Tu periodo de prueba ha terminado. Suscríbete para recuperar el acceso completo a Vetify.'
                 : isSubscriptionExpired
-                ? 'Tu subscripción ha expirado. Suscríbete para recuperar el acceso completo a Vetify.'
+                ? 'Tu suscripción ha expirado. Suscríbete para recuperar el acceso completo a Vetify.'
                 : isInTrial
                 ? 'Explora todos nuestros planes y elige el que mejor se adapte a tu clínica'
                 : needsPayment
                 ? 'Actualiza tu información de pago para continuar sin interrupciones'
-                : 'Gestiona tu subscripción, métodos de pago y facturas'
+                : 'Gestiona tu suscripción, métodos de pago y facturas'
               }
             </p>
           </div>

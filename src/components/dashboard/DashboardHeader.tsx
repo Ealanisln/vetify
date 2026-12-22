@@ -9,6 +9,7 @@ import { useState, useRef, useEffect, Fragment } from 'react';
 import { useLocation } from '@/components/providers/LocationProvider';
 import { Menu, Transition } from '@headlessui/react';
 import { cn } from '@/lib/utils';
+import { getPageTitle } from './page-titles';
 
 interface DashboardHeaderProps {
   user: UserWithTenant;
@@ -16,35 +17,11 @@ interface DashboardHeaderProps {
   onMenuClick: () => void;
 }
 
-// Mapeo de rutas a títulos
-const getPageTitle = (pathname: string): string => {
-  const routes: Record<string, string> = {
-    '/dashboard': 'Dashboard',
-    '/dashboard/customers': 'Clientes',
-    '/dashboard/pets': 'Mascotas',
-    '/dashboard/staff': 'Personal',
-    '/dashboard/sales': 'Punto de Venta',
-    '/dashboard/caja': 'Caja',
-    '/dashboard/inventory': 'Inventario',
-    '/dashboard/medical-history': 'Historia Clínica',
-    '/dashboard/appointments': 'Citas',
-    '/dashboard/reports': 'Reportes',
-    '/dashboard/settings': 'Configuración',
-  };
-
-  // Buscar coincidencia exacta primero
-  if (routes[pathname]) {
-    return routes[pathname];
-  }
-
-  // Buscar coincidencia parcial para rutas anidadas
-  for (const [route, title] of Object.entries(routes)) {
-    if (pathname.startsWith(route) && route !== '/dashboard') {
-      return title;
-    }
-  }
-
-  return 'Dashboard';
+// next-themes names the themes in English; the screen reader label is Spanish.
+const THEME_LABELS: Record<string, string> = {
+  light: 'claro',
+  dark: 'oscuro',
+  system: 'sistema',
 };
 
 export function DashboardHeader({ user, tenant, onMenuClick }: DashboardHeaderProps) {
@@ -239,7 +216,7 @@ export function DashboardHeader({ user, tenant, onMenuClick }: DashboardHeaderPr
                 ? 'bg-gray-200 dark:bg-gray-700 animate-pulse'
                 : 'bg-[#75a99c] hover:bg-[#5b9788] text-white dark:bg-[#2a3630] dark:hover:bg-[#1a2620] hover:scale-105 active:scale-95'
             }`}
-            aria-label={loading ? "Cargando..." : `Cambiar tema. Tema actual: ${theme === 'system' ? 'sistema' : theme}`}
+            aria-label={loading ? "Cargando..." : `Cambiar tema. Tema actual: ${THEME_LABELS[theme ?? 'system'] ?? theme}`}
             aria-pressed={mounted ? theme === 'dark' : undefined}
             title="Cambiar tema (luz/oscuro/sistema)"
           >
