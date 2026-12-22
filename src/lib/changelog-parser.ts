@@ -177,6 +177,7 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 ### Corregido
 - **Cambio de plan.** El plan actual se cancela hasta que el nuevo queda activo. Abrir la página de pago y salir ya no afecta la suscripción.
 - **Estado de la suscripción.** Los avisos de una suscripción anterior ya no cambian el estado de la actual.
+- **Cancelaciones y cobros fallidos.** Cuando una suscripción se cancela o falla su cobro, la clínica refleja el cambio en cuanto Stripe lo avisa. Antes el aviso se recibía pero no se aplicaba.
 - **Sucursales.** El panel ya no vuelve a pedir la lista de sucursales cada vez que se cambia de una a otra.
 
 ### Seguridad
