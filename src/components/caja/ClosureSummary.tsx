@@ -3,8 +3,8 @@
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
-  CLOSING_DIFFERENCE_LABELS,
   formatCajaAmount,
+  formatClosingDifference,
   type ClosingDifferenceKind,
   type ClosureSummaryData
 } from './closing';
@@ -47,9 +47,7 @@ export function ClosureSummary({ summary }: ClosureSummaryProps) {
         <div>
           <p className="text-muted-foreground">Diferencia</p>
           <p className={`font-medium ${DIFFERENCE_TEXT_COLORS[difference.kind]}`}>
-            {difference.kind === 'exact'
-              ? CLOSING_DIFFERENCE_LABELS.exact
-              : `${CLOSING_DIFFERENCE_LABELS[difference.kind]} de ${formatCajaAmount(difference.amount)}`}
+            {formatClosingDifference(difference)}
           </p>
         </div>
         <div>

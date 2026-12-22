@@ -33,6 +33,12 @@ export function formatCajaAmount(value: number): string {
   return `$${value.toLocaleString('es-MX', { maximumFractionDigits: 2 })}`;
 }
 
+/** "Faltante de $28", "Sobrante de $22" or "Sin diferencia" */
+export function formatClosingDifference(difference: ClosingDifference): string {
+  if (difference.kind === 'exact') return CLOSING_DIFFERENCE_LABELS.exact;
+  return `${CLOSING_DIFFERENCE_LABELS[difference.kind]} de ${formatCajaAmount(difference.amount)}`;
+}
+
 export interface ClosureSummaryData {
   drawerId: string;
   closedAt?: string;

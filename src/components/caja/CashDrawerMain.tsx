@@ -19,6 +19,7 @@ import { ClosureSummary, DIFFERENCE_TEXT_COLORS } from './ClosureSummary';
 import {
   CLOSING_DIFFERENCE_LABELS,
   formatCajaAmount,
+  formatClosingDifference,
   getClosingDifference,
   toClosureSummary,
   type ClosureSummaryData
@@ -541,9 +542,7 @@ export function CashDrawerMain({ tenantId, canOperate = true }: CashDrawerMainPr
                       >
                         <span className="text-muted-foreground">Diferencia</span>
                         <span className={`font-semibold ${DIFFERENCE_TEXT_COLORS[closingDifference.kind]}`}>
-                          {closingDifference.kind === 'exact'
-                            ? CLOSING_DIFFERENCE_LABELS.exact
-                            : `${CLOSING_DIFFERENCE_LABELS[closingDifference.kind]} de ${formatCajaAmount(closingDifference.amount)}`}
+                          {formatClosingDifference(closingDifference)}
                         </span>
                       </div>
                     )}

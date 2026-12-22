@@ -15,6 +15,8 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useLocation } from '@/components/providers/LocationProvider';
 import { useRouter } from 'next/navigation';
+import { DIFFERENCE_TEXT_COLORS } from './ClosureSummary';
+import { formatClosingDifference, getClosingDifference } from './closing';
 
 interface CashDrawer {
   id: string;
@@ -24,7 +26,7 @@ interface CashDrawer {
   initialAmount: number;
   finalAmount?: number;
   expectedAmount?: number;
-  difference?: number;
+  difference?: number | null;
   openedBy: { id: string; name: string };
   closedBy?: { id: string; name: string };
   location?: { id: string; name: string };
@@ -251,19 +253,21 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
                       <p className="font-medium text-foreground">
                         ${drawer.initialAmount.toLocaleString()}
                       </p>
-                      {drawer.status === 'CLOSED' && drawer.difference !== undefined && (
+                      {drawer.status === 'CLOSED' && drawer.difference != null && (
                         <p
-                          className={`text-sm ${
-                            drawer.difference >= 0
-                              ? 'text-green-600 dark:text-green-400'
-                              : 'text-red-600 dark:text-red-400'
-                          }`}
+                          className={`text-sm ${DIFFERENCE_TEXT_COLORS[getClosingDifference(0, drawer.difference).kind]}`}
+                          data-testid="drawer-difference"
                         >
-                          {drawer.difference >= 0 ? '+' : ''}${drawer.difference.toLocaleString()}
+                          {formatClosingDifference(getClosingDifference(0, drawer.difference))}
                         </p>
                       )}
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => setSelectedDrawer(drawer)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedDrawer(drawer)}
+                      aria-label="Ver detalles de la caja"
+                    >
                       <EyeIcon className="h-4 w-4" />
                     </Button>
                   </div>
@@ -338,17 +342,10 @@ export function MultiCashDrawerManager({ tenantId, canOperate = true }: MultiCas
                     <div className="col-span-2">
                       <p className="text-sm text-muted-foreground">Diferencia</p>
                       <p
-                        className={`font-medium text-lg ${
-                          (selectedDrawer.difference || 0) >= 0
-                            ? 'text-green-600 dark:text-green-400'
-                            : 'text-red-600 dark:text-red-400'
-                        }`}
+                        className={`font-medium text-lg ${DIFFERENCE_TEXT_COLORS[getClosingDifference(0, selectedDrawer.difference || 0).kind]}`}
+                        data-testid="drawer-detail-difference"
                       >
-                        {(selectedDrawer.difference || 0) >= 0 ? '+' : ''}$
-                        {Math.abs(selectedDrawer.difference || 0).toLocaleString()}
-                        <span className="text-sm font-normal ml-2">
-                          {(selectedDrawer.difference || 0) >= 0 ? '(sobrante)' : '(faltante)'}
-                        </span>
+                        {formatClosingDifference(getClosingDifference(0, selectedDrawer.difference || 0))}
                       </p>
                     </div>
                   </>
