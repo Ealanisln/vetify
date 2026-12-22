@@ -3,6 +3,7 @@ import { requireActiveSubscription } from '../../../lib/auth';
 import { getStaffByTenant, getStaffByUserId } from '../../../lib/staff';
 import StaffList from '../../../components/staff/StaffList';
 import { canAccess } from '../../../lib/staff-permissions';
+import { getTenantTimeZone } from '../../../lib/clinical-dates';
 
 interface SearchParams {
   page?: string;
@@ -37,13 +38,16 @@ export default async function StaffPage({ searchParams }: StaffPageProps) {
     const canWriteStaff = canAccess(currentStaff?.position, 'staff', 'write');
 
     // Fetch staff with statistics
-    const result = await getStaffByTenant(tenant.id, {
-      page,
-      limit,
-      search,
-      position,
-      isActive
-    });
+    const [result, timeZone] = await Promise.all([
+      getStaffByTenant(tenant.id, {
+        page,
+        limit,
+        search,
+        position,
+        isActive
+      }),
+      getTenantTimeZone(tenant.id),
+    ]);
 
     return (
       <div className="container mx-auto px-4 py-6">
@@ -52,6 +56,7 @@ export default async function StaffPage({ searchParams }: StaffPageProps) {
           initialStaff={result.staff as any}
           pagination={result.pagination}
           canWrite={canWriteStaff}
+          timeZone={timeZone}
         />
       </div>
     );
