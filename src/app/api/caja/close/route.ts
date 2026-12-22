@@ -4,18 +4,24 @@ import { prisma } from '../../../../lib/prisma';
 import { z } from 'zod';
 import { roundMoney, summarizeCashMovements } from '@/lib/cash-reconciliation';
 import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
+import {
+  nonNegativeAmountSchema,
+  readJsonBody,
+  requiredIdSchema,
+  validationErrorResponse
+} from '../validation';
 
 const closeDrawerSchema = z.object({
-  tenantId: z.string(),
-  drawerId: z.string(), // Requerido: especificar cuál caja cerrar
+  tenantId: requiredIdSchema('Falta la clínica de la caja'),
+  drawerId: requiredIdSchema('Indica la caja que se va a cerrar'), // Requerido: especificar cuál caja cerrar
   locationId: z.string().optional(), // Deprecated: solo para compatibilidad
-  finalAmount: z.number().min(0)
+  finalAmount: nonNegativeAmountSchema('El efectivo contado')
 });
 
 export async function POST(request: Request) {
   try {
     const { user, tenant } = await requireAuth();
-    const body = await request.json();
+    const body = await readJsonBody(request);
 
     const { tenantId, drawerId, finalAmount } = closeDrawerSchema.parse(body);
 
@@ -118,6 +124,8 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (isStaffAccessDeniedError(error)) return staffAccessDeniedResponse();
+    const validationResponse = validationErrorResponse(error);
+    if (validationResponse) return validationResponse;
     console.error('Error en POST /api/caja/close:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },
