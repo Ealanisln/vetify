@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { Button } from '../ui/button';
+import { Button, buttonVariants } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { 
   MagnifyingGlassIcon,
@@ -128,11 +128,8 @@ export function MedicalHistoryMain({ tenantId }: MedicalHistoryMainProps) {
               <ClipboardDocumentListIcon className="h-5 w-5" />
               Historias Clínicas Recientes
             </CardTitle>
-            <Link href="/dashboard/medical-history/new">
-              <Button className="flex items-center gap-2">
-                <PlusIcon className="h-4 w-4" />
-                Nueva Consulta
-              </Button>
+            <Link href="/dashboard/medical-history/new" className={buttonVariants({ className: 'flex items-center gap-2' })}>
+              <PlusIcon className="h-4 w-4" /> Nueva Consulta
             </Link>
           </div>
         </CardHeader>
@@ -161,11 +158,8 @@ export function MedicalHistoryMain({ tenantId }: MedicalHistoryMainProps) {
               <p className="text-muted-foreground mb-4">
                 {searchQuery ? 'No se encontraron historias clínicas' : 'No hay historias clínicas registradas'}
               </p>
-              <Link href="/dashboard/medical-history/new">
-                <Button>
-                  <PlusIcon className="h-4 w-4 mr-2" />
-                  Registrar Primera Consulta
-                </Button>
+              <Link href="/dashboard/medical-history/new" className={buttonVariants()}>
+                <PlusIcon className="h-4 w-4 mr-2" /> Registrar Primera Consulta
               </Link>
             </div>
           ) : (
@@ -257,30 +251,22 @@ export function MedicalHistoryMain({ tenantId }: MedicalHistoryMainProps) {
                       </div>
 
                       <div className="flex gap-2">
-                        <Link href={`/dashboard/pets/${history.pet.id}`}>
-                          <Button variant="outline" size="sm">
-                            Ver Mascota
-                          </Button>
+                        <Link href={`/dashboard/pets/${history.pet.id}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                          Ver Mascota
                         </Link>
-                        <Link href={`/dashboard/medical-history/${history.id}`}>
-                          <Button size="sm">
-                            Ver Detalle
-                          </Button>
+                        <Link href={`/dashboard/medical-history/${history.id}`} className={buttonVariants({ size: 'sm' })}>
+                          Ver Detalle
                         </Link>
                       </div>
                     </div>
 
                     {/* Botones - Mobile Bottom */}
                     <div className="flex flex-col sm:flex-row gap-2 mt-3 md:hidden">
-                      <Link href={`/dashboard/pets/${history.pet.id}`} className="flex-1">
-                        <Button variant="outline" size="sm" className="w-full">
-                          Ver Mascota
-                        </Button>
+                      <Link href={`/dashboard/pets/${history.pet.id}`} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'w-full sm:flex-1' })}>
+                        Ver Mascota
                       </Link>
-                      <Link href={`/dashboard/medical-history/${history.id}`} className="flex-1">
-                        <Button size="sm" className="w-full">
-                          Ver Detalle
-                        </Button>
+                      <Link href={`/dashboard/medical-history/${history.id}`} className={buttonVariants({ size: 'sm', className: 'w-full sm:flex-1' })}>
+                        Ver Detalle
                       </Link>
                     </div>
                   </div>
