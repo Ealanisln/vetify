@@ -8,12 +8,36 @@ import {
 } from "lucide-react"
 import { DayButton, getDefaultClassNames } from "react-day-picker"
 import { DayPicker } from "react-day-picker"
+import type { Labels } from "react-day-picker"
+import { format } from "date-fns"
+import { es } from "date-fns/locale"
 
 import { cn } from '../../lib/utils'
 import { Button, buttonVariants } from './button'
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>["variant"]
+}
+
+// react-day-picker ships its accessible names in English only, so every
+// screen gets the Spanish ones from here. A screen can still override them.
+const fullDate = (date: Date) => format(date, "PPPP", { locale: es })
+
+export const spanishCalendarLabels: Partial<Labels> = {
+  labelPrevious: () => "Ir al mes anterior",
+  labelNext: () => "Ir al mes siguiente",
+  labelMonthDropdown: () => "Elegir el mes",
+  labelYearDropdown: () => "Elegir el año",
+  labelWeekNumber: (weekNumber) => `Semana ${weekNumber}`,
+  labelWeekNumberHeader: () => "Número de semana",
+  labelDayButton: (date, modifiers) => {
+    let label = fullDate(date)
+    if (modifiers.today) label = `Hoy, ${label}`
+    if (modifiers.selected) label = `${label}, seleccionado`
+    return label
+  },
+  labelGridcell: (date, modifiers) =>
+    modifiers?.today ? `Hoy, ${fullDate(date)}` : fullDate(date),
 }
 
 function Calendar({
@@ -24,6 +48,8 @@ function Calendar({
   buttonVariant = "ghost",
   formatters,
   components,
+  locale = es,
+  labels,
   ...props
 }: CalendarProps) {
   const defaultClassNames = getDefaultClassNames()
@@ -36,6 +62,8 @@ function Calendar({
         className
       )}
       captionLayout={captionLayout}
+      locale={locale}
+      labels={{ ...spanishCalendarLabels, ...labels }}
       formatters={{
         formatMonthDropdown: (date) =>
           date.toLocaleString("es-MX", { month: "short" }),
