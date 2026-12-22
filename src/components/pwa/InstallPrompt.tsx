@@ -102,7 +102,7 @@ export function InstallPrompt() {
               <ol className="text-sm text-muted-foreground mt-2 space-y-1">
                 <li className="flex items-center gap-2">
                   <span className="flex-shrink-0 w-5 h-5 rounded-full bg-muted flex items-center justify-center text-xs font-medium">1</span>
-                  <span>Toca el boton</span>
+                  <span>Toca el botón</span>
                   <Share className="h-4 w-4 inline text-primary" />
                   <span>Compartir</span>
                 </li>
@@ -149,7 +149,7 @@ export function InstallPrompt() {
               Instalar Vetify
             </h3>
             <p className="text-sm text-muted-foreground mt-1">
-              Instala la app para acceso rapido y uso sin conexion.
+              Instala la app para acceso rápido y uso sin conexión.
             </p>
 
             <div className="flex items-center gap-2 mt-3">
@@ -175,7 +175,7 @@ export function InstallPrompt() {
                 onClick={handleDismiss}
                 className="px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
-                Mas tarde
+                Más tarde
               </button>
             </div>
           </div>

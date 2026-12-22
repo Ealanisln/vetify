@@ -106,7 +106,7 @@ describe('PWA Install Prompt Integration Tests', () => {
       const content = readFileSync(componentPath, 'utf-8');
       expect(content).toContain('Instalar Vetify');
       expect(content).toContain('Para instalar la app en tu dispositivo');
-      expect(content).toContain('Toca el boton');
+      expect(content).toContain('Toca el botón');
       expect(content).toContain('Compartir');
       expect(content).toContain('Agregar a inicio');
       expect(content).toContain('Entendido');
@@ -114,9 +114,9 @@ describe('PWA Install Prompt Integration Tests', () => {
 
     it('should have Spanish text for Android/Chrome variant', () => {
       const content = readFileSync(componentPath, 'utf-8');
-      expect(content).toContain('acceso rapido y uso sin conexion');
+      expect(content).toContain('acceso rápido y uso sin conexión');
       expect(content).toContain('Instalar');
-      expect(content).toContain('Mas tarde');
+      expect(content).toContain('Más tarde');
     });
 
     it('should have loading state for installation', () => {
