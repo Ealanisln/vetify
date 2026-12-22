@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { INVENTORY_UPDATED_EVENT } from '@/components/inventory/LowStockAlert';
 import { AdvancedInventoryFeatures } from '@/components/inventory/AdvancedInventoryFeatures';
 
 // Mock fetch
@@ -154,6 +155,42 @@ describe('AdvancedInventoryFeatures', () => {
       });
       expect(screen.getByText('Stock')).toBeInTheDocument();
       expect(screen.getByText('Vendido (90d)')).toBeInTheDocument();
+    });
+
+    // Issue #321: editing a product left the rotation table stale until reload.
+    it('reloads when the inventory changes', async () => {
+      render(<AdvancedInventoryFeatures tenantId={mockTenantId} />);
+
+      await waitFor(() => {
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+      });
+      expect(mockFetch).toHaveBeenLastCalledWith(
+        expect.stringContaining('/api/inventory/analytics/rotation')
+      );
+
+      act(() => {
+        window.dispatchEvent(new CustomEvent(INVENTORY_UPDATED_EVENT));
+      });
+
+      await waitFor(() => {
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+      });
+      expect(mockFetch).toHaveBeenLastCalledWith(
+        expect.stringContaining('/api/inventory/analytics/rotation')
+      );
+    });
+
+    it('stops listening once unmounted', async () => {
+      const { unmount } = render(<AdvancedInventoryFeatures tenantId={mockTenantId} />);
+
+      await waitFor(() => {
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+      });
+      unmount();
+
+      window.dispatchEvent(new CustomEvent(INVENTORY_UPDATED_EVENT));
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
     it('shows empty state when no rotation data', async () => {

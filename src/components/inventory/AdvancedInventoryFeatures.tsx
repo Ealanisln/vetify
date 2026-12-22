@@ -15,6 +15,7 @@ import {
   FunnelIcon,
 } from '@heroicons/react/24/outline';
 import { themeColors } from '@/utils/theme-colors';
+import { INVENTORY_UPDATED_EVENT } from './LowStockAlert';
 import { daysUntilExpiration, expirationLabel, formatExpirationDate } from './expiration';
 
 type TabValue = 'rotation' | 'alerts' | 'movements' | 'expiration';
@@ -193,8 +194,7 @@ export function AdvancedInventoryFeatures({ tenantId }: AdvancedInventoryFeature
     }
   }, [tenantId]);
 
-  // Load data when tab changes
-  useEffect(() => {
+  const loadActiveTab = useCallback(() => {
     if (activeTab === 'rotation') {
       fetchRotationData(rotationFilter || undefined);
     } else if (activeTab === 'movements') {
@@ -203,6 +203,21 @@ export function AdvancedInventoryFeatures({ tenantId }: AdvancedInventoryFeature
       fetchExpiringItems();
     }
   }, [activeTab, rotationFilter, movementTypeFilter, movementPage, fetchRotationData, fetchMovementData, fetchExpiringItems]);
+
+  // Load data when tab changes
+  useEffect(() => {
+    loadActiveTab();
+  }, [loadActiveTab]);
+
+  // Creating, editing or deleting a product in the list above changes stock,
+  // movements and expiry dates: reload the tab on screen instead of leaving it
+  // stale until the page is reloaded.
+  useEffect(() => {
+    window.addEventListener(INVENTORY_UPDATED_EVENT, loadActiveTab);
+    return () => {
+      window.removeEventListener(INVENTORY_UPDATED_EVENT, loadActiveTab);
+    };
+  }, [loadActiveTab]);
 
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return '-';
