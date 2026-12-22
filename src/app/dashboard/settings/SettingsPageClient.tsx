@@ -84,7 +84,7 @@ const settingsSections = [
   },
   {
     id: 'subscription',
-    title: 'Subscripción y Facturación',
+    title: 'Suscripción y Facturación',
     description: 'Gestione su plan y métodos de pago',
     icon: CreditCard,
     component: 'subscription',

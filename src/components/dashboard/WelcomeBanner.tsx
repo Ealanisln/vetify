@@ -272,7 +272,7 @@ export function WelcomeBanner({ tenant, showFirstPetCta = true }: WelcomeBannerP
                   Comenzar a usar Vetify
                 </Button>
                 <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">
-                  Tu subscripción está activa y lista para usar
+                  Tu suscripción está activa y lista para usar
                 </p>
               </div>
             </div>

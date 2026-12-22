@@ -105,4 +105,12 @@ describe('SettingsPageClient', () => {
       expect(screen.queryByTestId('subscription-denial-notice')).not.toBeInTheDocument();
     });
   });
+
+  it('names the billing tab "Suscripción y Facturación" (#306)', () => {
+    render(<SettingsPageClient tenant={tenant} isActiveSubscription />);
+
+    expect(screen.getByTestId('settings-tab-subscription')).toHaveTextContent(
+      'Suscripción y Facturación'
+    );
+  });
 });

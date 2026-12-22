@@ -103,13 +103,13 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
       return {
         type: 'subscription-expired' as const,
         icon: CalendarX,
-        title: 'Subscripción Expirada',
-        description: `Tu subscripción pagada ha expirado${subscriptionEndsAt ? ` el ${format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es })}` : ''}. Renueva para continuar usando todas las funciones.`,
+        title: 'Suscripción Expirada',
+        description: `Tu suscripción pagada ha expirado${subscriptionEndsAt ? ` el ${format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es })}` : ''}. Renueva para continuar usando todas las funciones.`,
         bgColor: 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-700',
         textColor: 'text-red-800 dark:text-red-400',
         iconColor: 'text-red-600 dark:text-red-400',
         buttonColor: 'bg-red-600 hover:bg-red-700',
-        buttonText: 'Renovar Subscripción',
+        buttonText: 'Renovar Suscripción',
         link: '/precios'
       };
     } else if (isPastDue && paymentGraceEndsAt) {
@@ -132,7 +132,7 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
         type: 'past-due' as const,
         icon: AlertTriangle,
         title: '⚠️ Pago Vencido',
-        description: 'Tu subscripción tiene un pago pendiente. Actualiza tu método de pago para continuar.',
+        description: 'Tu suscripción tiene un pago pendiente. Actualiza tu método de pago para continuar.',
         bgColor: 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-700',
         textColor: 'text-red-800 dark:text-red-400',
         iconColor: 'text-red-600 dark:text-red-400',
@@ -144,13 +144,13 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
       return {
         type: 'warning' as const,
         icon: XCircle,
-        title: '📋 Subscripción Cancelada',
-        description: `Tu subscripción termina el ${subscriptionEndsAt ? format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es }) : ''}. Renueva para mantener el acceso.`,
+        title: '📋 Suscripción Cancelada',
+        description: `Tu suscripción termina el ${subscriptionEndsAt ? format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es }) : ''}. Renueva para mantener el acceso.`,
         bgColor: 'bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-700',
         textColor: 'text-orange-800 dark:text-orange-400',
         iconColor: 'text-orange-600 dark:text-orange-400',
         buttonColor: 'bg-orange-600 hover:bg-orange-700',
-        buttonText: 'Renovar Subscripción',
+        buttonText: 'Renovar Suscripción',
         link: '/precios'
       };
     } else if (isInTrial && daysRemaining !== null && daysRemaining <= TRIAL_WARNING_DAYS) {
@@ -184,7 +184,7 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
         type: 'upgrade' as const,
         icon: Star,
         title: '✨ Desbloquea Todo el Potencial',
-        description: 'Accede a todas las funciones premium con una subscripción. Automatiza tu clínica veterinaria.',
+        description: 'Accede a todas las funciones premium con una suscripción. Automatiza tu clínica veterinaria.',
         bgColor: 'bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-700',
         textColor: 'text-purple-800 dark:text-purple-400',
         iconColor: 'text-purple-600 dark:text-purple-400',
