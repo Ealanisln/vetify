@@ -13,14 +13,41 @@ import {
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { SaleDetailModal } from '@/components/sales/SaleDetailModal';
+import { useFormatMoney } from '@/components/providers/CurrencyProvider';
+import { isCashIncome } from '@/lib/cash-reconciliation';
 
 interface TransactionHistoryProps {
   tenantId: string;
+  /** Changes when a drawer is opened, closed or gets a movement: fetch again now */
+  refreshKey?: number;
 }
+
+// Movimientos de caja que no son ventas
+const MOVEMENT_LABELS: Record<string, string> = {
+  DEPOSIT: 'Entrada',
+  WITHDRAWAL: 'Salida',
+  REFUND_CASH: 'Devolución',
+  REFUND: 'Devolución',
+  ADJUSTMENT_IN: 'Ajuste',
+  ADJUSTMENT_OUT: 'Ajuste'
+};
+
+/** Sales and cash entries add to the drawer; everything else takes cash out. */
+const isIncome = (type: string) => type === 'SALE' || isCashIncome(type);
 
 interface Transaction {
   id: string;
-  type: 'SALE' | 'REFUND' | 'OPENING' | 'CLOSING' | 'SALE_CASH' | 'DEPOSIT' | 'WITHDRAWAL';
+  type:
+    | 'SALE'
+    | 'REFUND'
+    | 'OPENING'
+    | 'CLOSING'
+    | 'SALE_CASH'
+    | 'REFUND_CASH'
+    | 'DEPOSIT'
+    | 'WITHDRAWAL'
+    | 'ADJUSTMENT_IN'
+    | 'ADJUSTMENT_OUT';
   amount: number;
   paymentMethod: 'CASH' | 'CARD' | 'MIXED';
   description: string;
@@ -41,7 +68,8 @@ const STATUS_LABELS: Record<string, string> = {
   PROCESSING: 'Procesando'
 };
 
-export function TransactionHistory({ tenantId }: TransactionHistoryProps) {
+export function TransactionHistory({ tenantId, refreshKey = 0 }: TransactionHistoryProps) {
+  const formatMoney = useFormatMoney();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
@@ -68,7 +96,8 @@ export function TransactionHistory({ tenantId }: TransactionHistoryProps) {
     fetchTransactions();
     const interval = setInterval(fetchTransactions, 60000); // Actualizar cada minuto
     return () => clearInterval(interval);
-  }, [fetchTransactions]);
+    // refreshKey: una venta, entrada o salida aparece al momento
+  }, [fetchTransactions, refreshKey]);
 
   const getTransactionIcon = (type: string, paymentMethod: string) => {
     if (type === 'REFUND') return ReceiptRefundIcon;
@@ -77,9 +106,9 @@ export function TransactionHistory({ tenantId }: TransactionHistoryProps) {
   };
 
   const getTransactionColor = (type: string, paymentMethod: string) => {
-    if (type === 'REFUND') return 'text-red-600';
-    if (paymentMethod === 'CARD') return 'text-purple-600';
-    return 'text-green-600';
+    if (!isIncome(type)) return 'text-red-600 dark:text-red-400';
+    if (paymentMethod === 'CARD') return 'text-purple-600 dark:text-purple-400';
+    return 'text-green-600 dark:text-green-400';
   };
 
   const getStatusBadge = (status: string) => {
@@ -181,16 +210,16 @@ export function TransactionHistory({ tenantId }: TransactionHistoryProps) {
                   <div className="flex items-center gap-2">
                     <div className="text-right">
                       <p className={`text-sm font-medium ${
-                        transaction.type === 'REFUND' || transaction.type === 'REFUND_CASH'
-                          ? 'text-red-600'
-                          : 'text-green-600'
+                        isIncome(transaction.type)
+                          ? 'text-green-600 dark:text-green-400'
+                          : 'text-red-600 dark:text-red-400'
                       }`}>
-                        {transaction.type === 'REFUND' || transaction.type === 'REFUND_CASH' ? '-' : '+'}
-                        ${transaction.amount.toLocaleString()}
+                        {`${isIncome(transaction.type) ? '+' : '-'}${formatMoney(transaction.amount)}`}
                       </p>
                       <p className="text-xs text-muted-foreground uppercase">
-                        {transaction.paymentMethod === 'MIXED' ? 'MIXTO' :
-                         transaction.paymentMethod === 'CASH' ? 'EFECTIVO' : 'TARJETA'}
+                        {MOVEMENT_LABELS[transaction.type] ||
+                          (transaction.paymentMethod === 'MIXED' ? 'MIXTO' :
+                           transaction.paymentMethod === 'CASH' ? 'EFECTIVO' : 'TARJETA')}
                       </p>
                     </div>
                     {isClickable && (
