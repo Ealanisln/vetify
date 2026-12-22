@@ -43,14 +43,21 @@ export const POST = createSensitiveDataHandler(
       );
     }
 
-    // Verify staff member exists and belongs to tenant
-    if (consultationData.staffId) {
+    // The consultation is saved under veterinarian_id (staffId is an alias
+    // the schema still accepts). Both come from the client, so each one must
+    // be active staff of this clinic before anything is stored.
+    const staffIds = [consultationData.veterinarian_id, consultationData.staffId].filter(
+      (id): id is string => typeof id === 'string' && id.length > 0
+    );
+
+    for (const staffId of new Set(staffIds)) {
       const staff = await prisma.staff.findFirst({
         where: {
-          id: consultationData.staffId,
+          id: staffId,
           tenantId: tenantId,
           isActive: true,
         },
+        select: { id: true },
       });
 
       if (!staff) {
