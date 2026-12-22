@@ -2,6 +2,23 @@ import { prisma } from './prisma';
 import { SaleFormData, SaleWithDetails, CustomerSearchResult, ProductSearchResult } from '@/types';
 import { triggerWebhookEvent } from './webhooks';
 
+export type SaleValidationCode = 'NO_OPEN_DRAWER';
+
+/**
+ * A sale the clinic can fix by itself (open the drawer, adjust the cart).
+ * The message is in Spanish and safe to show to the user; the API answers 400.
+ */
+export class SaleValidationError extends Error {
+  readonly code: SaleValidationCode;
+
+  constructor(code: SaleValidationCode, message: string) {
+    super(message);
+    this.name = 'SaleValidationError';
+    this.code = code;
+    Object.setPrototypeOf(this, SaleValidationError.prototype);
+  }
+}
+
 /**
  * Buscar clientes con sus mascotas para el POS
  */
@@ -200,34 +217,50 @@ export async function createSale(
     // Generar número de venta DENTRO de la transacción para evitar duplicados
     const saleNumber = await generateSaleNumberWithClient(tx, tenantId);
 
-    // Buscar el turno activo para obtener el cajero
-    let staffId: string | null = null;
+    // Caja abierta de la ubicación y su turno activo. La venta en efectivo se
+    // registra en esa caja y en ese turno; el cajero del turno queda en la venta.
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
-    const activeShift = await tx.cashShift.findFirst({
+    const currentDrawer = await tx.cashDrawer.findFirst({
       where: {
         tenantId,
-        status: 'ACTIVE',
-        drawer: {
-          status: 'OPEN',
-          ...(saleData.locationId && { locationId: saleData.locationId }),
-          openedAt: {
-            gte: today,
-            lt: tomorrow
-          }
+        ...(saleData.locationId && { locationId: saleData.locationId }),
+        status: 'OPEN',
+        openedAt: {
+          gte: today,
+          lt: tomorrow
         }
       },
-      select: {
-        cashierId: true
-      }
+      // Orden definido por si quedaran dos cajas abiertas en la misma ubicación
+      orderBy: [{ openedAt: 'desc' }, { id: 'asc' }]
     });
 
-    if (activeShift) {
-      staffId = activeShift.cashierId;
+    if (saleData.paymentMethod === 'CASH' && !currentDrawer) {
+      throw new SaleValidationError(
+        'NO_OPEN_DRAWER',
+        'No se puede procesar una venta en efectivo sin tener la caja abierta. Por favor, abra la caja primero.'
+      );
     }
+
+    const activeShift = currentDrawer
+      ? await tx.cashShift.findFirst({
+          where: {
+            tenantId,
+            drawerId: currentDrawer.id,
+            status: 'ACTIVE'
+          },
+          orderBy: { startedAt: 'desc' },
+          select: {
+            id: true,
+            cashierId: true
+          }
+        })
+      : null;
+
+    const staffId = activeShift?.cashierId ?? null;
 
     // Crear la venta
     const newSale = await tx.sale.create({
@@ -287,34 +320,13 @@ export async function createSale(
       }
     }
 
-    // Si es pago en efectivo, verificar si hay caja abierta
+    // Si es pago en efectivo, registrar el movimiento en la caja y el turno
     let cashTransactionId: string | undefined;
-    if (saleData.paymentMethod === 'CASH') {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-
-      const currentDrawer = await tx.cashDrawer.findFirst({
-        where: {
-          tenantId,
-          ...(saleData.locationId && { locationId: saleData.locationId }),
-          status: 'OPEN',
-          openedAt: {
-            gte: today,
-            lt: tomorrow
-          }
-        }
-      });
-
-      if (!currentDrawer) {
-        throw new Error('No se puede procesar una venta en efectivo sin tener la caja abierta. Por favor, abra la caja primero.');
-      }
-
-      // Crear transacción de caja
+    if (saleData.paymentMethod === 'CASH' && currentDrawer) {
       const cashTransaction = await tx.cashTransaction.create({
         data: {
           drawerId: currentDrawer.id,
+          ...(activeShift && { shiftId: activeShift.id }),
           amount: saleData.amountPaid,
           type: 'SALE_CASH',
           description: `Venta ${saleNumber}`,
