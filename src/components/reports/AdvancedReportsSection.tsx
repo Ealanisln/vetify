@@ -30,6 +30,11 @@ const advancedTabs = [
   { id: 'services', name: 'Servicios e Inventario', icon: ShoppingCartIcon },
 ];
 
+/** Rounds an amount to cents; a missing figure exports as 0 instead of throwing. */
+function roundAmount(value: number | null | undefined): number {
+  return Number((Number(value) || 0).toFixed(2));
+}
+
 /**
  * Advanced Reports Section for Plan Profesional+
  *
@@ -48,17 +53,17 @@ export default function AdvancedReportsSection({ reportsData }: AdvancedReportsS
     switch (type) {
       case 'revenue':
         // Transform daily sales with rounded values
-        const dailySalesData = reportsData.revenue.dailySales.map(sale => ({
+        const dailySalesData = (reportsData.revenue.dailySales ?? []).map(sale => ({
           date: sale.date,
-          total: Number(sale.total.toFixed(2)),
+          total: roundAmount(sale.total),
           count: sale.count
         }));
 
         // Add summary rows with period labels and rounded values
         const summaryData = [
-          { date: 'Esta Semana', total: Number(reportsData.revenue.weeklySales.toFixed(2)), count: '-' },
-          { date: 'Este Mes', total: Number(reportsData.revenue.monthlySales.reduce((sum, m) => sum + m.total, 0).toFixed(2)), count: '-' },
-          { date: 'Este Año', total: Number(reportsData.revenue.yearlySales.toFixed(2)), count: '-' }
+          { date: 'Esta Semana', total: roundAmount(reportsData.revenue.weekSales?.total), count: '-' },
+          { date: 'Este Mes', total: roundAmount(reportsData.revenue.monthSales?.total), count: '-' },
+          { date: 'Este Año', total: roundAmount(reportsData.revenue.yearSales?.total), count: '-' }
         ];
 
         exportToCSV([...dailySalesData, ...summaryData], 'revenue-report');
