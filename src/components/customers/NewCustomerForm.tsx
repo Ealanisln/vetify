@@ -271,6 +271,10 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
     router.push(`/dashboard/appointments/new?${params.toString()}`);
   };
 
+  const handleRegisterPet = () => {
+    router.push(`/dashboard/pets/new?customerId=${createdCustomerId || ''}`);
+  };
+
   const handleViewCustomers = () => {
     router.push('/dashboard/customers');
   };
@@ -668,14 +672,31 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                 </p>
                 
                 <div className="grid grid-cols-1 gap-3">
-                  <Button
-                    onClick={handleCreateAppointment}
-                    className="w-full flex items-center justify-center gap-2"
-                    size="lg"
-                  >
-                    <CalendarIcon className="h-5 w-5" />
-                    Crear Cita para {createdPets.length > 0 ? createdPets[0].name : 'este cliente'}
-                  </Button>
+                  {createdPets.length > 0 ? (
+                    <Button
+                      onClick={handleCreateAppointment}
+                      className="w-full flex items-center justify-center gap-2"
+                      size="lg"
+                    >
+                      <CalendarIcon className="h-5 w-5" />
+                      Crear Cita para {createdPets[0].name}
+                    </Button>
+                  ) : (
+                    <>
+                      {/* An appointment needs a pet, so the shortcut goes there first */}
+                      <p className="text-sm text-center text-muted-foreground">
+                        Para agendar una cita primero registra una mascota de este cliente.
+                      </p>
+                      <Button
+                        onClick={handleRegisterPet}
+                        className="w-full flex items-center justify-center gap-2"
+                        size="lg"
+                      >
+                        <PlusIcon className="h-5 w-5" />
+                        Registrar una mascota
+                      </Button>
+                    </>
+                  )}
                   
                   <Button
                     onClick={handleViewCustomers}

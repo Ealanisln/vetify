@@ -52,4 +52,27 @@ describe('NewAppointmentClient', () => {
 
     expect(formProps.mock.lastCall[0].initialData).toEqual({ customerId: 'customer-1', petId: 'pet-1' });
   });
+
+  it('says the pet is preselected only when it is', () => {
+    searchParams = new URLSearchParams({ customerId: 'customer-1' });
+
+    render(<NewAppointmentClient customers={customers} pets={pets} staff={[]} />);
+
+    expect(screen.queryByText(/la mascota ya están preseleccionados/)).not.toBeInTheDocument();
+    expect(screen.getByText(/El cliente ya está preseleccionado/)).toBeInTheDocument();
+  });
+
+  it('warns that the customer has no pets and links to register one (#302)', () => {
+    searchParams = new URLSearchParams({ customerId: 'customer-2' });
+    const withPetless = [...customers, { id: 'customer-2', name: 'Luis Soto', email: null, phone: null }];
+
+    render(<NewAppointmentClient customers={withPetless} pets={pets} staff={[]} />);
+
+    expect(screen.queryByText(/ya están preseleccionados/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Luis Soto aún no tiene mascotas registradas/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Registrar mascota' })).toHaveAttribute(
+      'href',
+      '/dashboard/pets/new?customerId=customer-2'
+    );
+  });
 });

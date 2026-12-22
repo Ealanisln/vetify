@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { appointmentFormSchema, AppointmentFormData } from '../../lib/validations/appointments';
@@ -197,6 +198,10 @@ export function AppointmentForm({
     setTimeChosen(false);
   };
 
+  // Derived from the props, not from availablePets, which lags one render behind
+  const customerHasNoPets =
+    !!selectedCustomer && !pets.some((pet) => pet.customerId === selectedCustomer);
+
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomer(customerId);
     setValue('customerId', customerId);
@@ -249,7 +254,11 @@ export function AppointmentForm({
                 disabled={!selectedCustomer}
               >
                 <option value="">
-                  {selectedCustomer ? "Seleccionar mascota" : "Primero selecciona un cliente"}
+                  {!selectedCustomer
+                    ? "Primero selecciona un cliente"
+                    : customerHasNoPets
+                      ? "Sin mascotas registradas"
+                      : "Seleccionar mascota"}
                 </option>
                 {availablePets.map((pet) => (
                   <option key={pet.id} value={pet.id}>
@@ -259,6 +268,17 @@ export function AppointmentForm({
               </select>
             )}
           />
+          {customerHasNoPets && (
+            <p className="text-sm text-amber-700 dark:text-amber-300" data-testid="appointment-no-pets-hint">
+              Este cliente aún no tiene mascotas registradas.{' '}
+              <Link
+                href={`/dashboard/pets/new?customerId=${selectedCustomer}`}
+                className="font-medium underline"
+              >
+                Registrar mascota
+              </Link>
+            </p>
+          )}
           {errors.petId && (
             <p className="text-sm text-red-500">{errors.petId.message}</p>
           )}

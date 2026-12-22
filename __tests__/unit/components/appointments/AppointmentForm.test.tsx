@@ -183,6 +183,27 @@ describe('AppointmentForm Component', () => {
       expect(petSelect).not.toContainHTML('Rocky');
     });
 
+    it('says so and links to register a pet when the customer has none (#302)', async () => {
+      const user = userEvent.setup();
+      const customers = [...mockCustomers, { id: 'cust-3', name: 'Luis Soto', email: null, phone: null }];
+      render(<AppointmentForm {...defaultProps} customers={customers} />);
+
+      expect(screen.queryByTestId('appointment-no-pets-hint')).not.toBeInTheDocument();
+
+      await user.selectOptions(screen.getByTestId('appointment-customer-select'), 'cust-3');
+
+      const hint = await screen.findByTestId('appointment-no-pets-hint');
+      expect(hint).toHaveTextContent('Este cliente aún no tiene mascotas registradas');
+      expect(screen.getByRole('link', { name: 'Registrar mascota' })).toHaveAttribute(
+        'href',
+        '/dashboard/pets/new?customerId=cust-3'
+      );
+      expect(screen.getByTestId('appointment-pet-select')).toContainHTML('Sin mascotas registradas');
+
+      await user.selectOptions(screen.getByTestId('appointment-customer-select'), 'cust-1');
+      expect(screen.queryByTestId('appointment-no-pets-hint')).not.toBeInTheDocument();
+    });
+
     it('should auto-select pet when customer has only one pet', async () => {
       render(<AppointmentForm {...defaultProps} />);
       const user = userEvent.setup();
