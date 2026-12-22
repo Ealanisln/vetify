@@ -258,12 +258,21 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
     }
   };
 
+  // The retry wording only makes sense while a pet is still waiting to be
+  // saved: a customer created without pets has nothing left to retry
+  const customerSaved = !!createdCustomerId;
+  const hasFailedPets = customerSaved && failedPets.length > 0;
+
   const handleCreateAppointment = () => {
     const params = new URLSearchParams({ customerId: createdCustomerId || '' });
     if (createdPets.length > 0) {
       params.append('petId', createdPets[0].id);
     }
     router.push(`/dashboard/appointments/new?${params.toString()}`);
+  };
+
+  const handleRegisterPet = () => {
+    router.push(`/dashboard/pets/new?customerId=${createdCustomerId || ''}`);
   };
 
   const handleViewCustomers = () => {
@@ -273,7 +282,7 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6 md:space-y-8">
       {/* Failed pets after the customer was saved */}
-      {createdCustomerId && failedPets.length > 0 && (
+      {hasFailedPets && (
         <div
           role="alert"
           data-testid="pets-failed-panel"
@@ -608,11 +617,17 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
         </Button>
         <Button
           type="submit"
-          disabled={isLoading}
+          disabled={isLoading || (customerSaved && !hasFailedPets)}
           className="order-1 sm:order-2"
           data-testid="submit-customer-button"
         >
-          {isLoading ? 'Guardando...' : createdCustomerId ? 'Reintentar mascotas' : 'Crear Cliente'}
+          {isLoading
+            ? 'Guardando...'
+            : hasFailedPets
+              ? 'Reintentar mascotas'
+              : customerSaved
+                ? 'Cliente creado'
+                : 'Crear Cliente'}
         </Button>
       </div>
 
@@ -657,14 +672,31 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                 </p>
                 
                 <div className="grid grid-cols-1 gap-3">
-                  <Button
-                    onClick={handleCreateAppointment}
-                    className="w-full flex items-center justify-center gap-2"
-                    size="lg"
-                  >
-                    <CalendarIcon className="h-5 w-5" />
-                    Crear Cita para {createdPets.length > 0 ? createdPets[0].name : 'este cliente'}
-                  </Button>
+                  {createdPets.length > 0 ? (
+                    <Button
+                      onClick={handleCreateAppointment}
+                      className="w-full flex items-center justify-center gap-2"
+                      size="lg"
+                    >
+                      <CalendarIcon className="h-5 w-5" />
+                      Crear Cita para {createdPets[0].name}
+                    </Button>
+                  ) : (
+                    <>
+                      {/* An appointment needs a pet, so the shortcut goes there first */}
+                      <p className="text-sm text-center text-muted-foreground">
+                        Para agendar una cita primero registra una mascota de este cliente.
+                      </p>
+                      <Button
+                        onClick={handleRegisterPet}
+                        className="w-full flex items-center justify-center gap-2"
+                        size="lg"
+                      >
+                        <PlusIcon className="h-5 w-5" />
+                        Registrar una mascota
+                      </Button>
+                    </>
+                  )}
                   
                   <Button
                     onClick={handleViewCustomers}

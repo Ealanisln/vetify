@@ -17,6 +17,7 @@ import {
   generateDaySlots,
   serializeSlot,
   filterAvailableSlots,
+  countPastSlots,
   parseTimeString,
   isWithinBusinessHours,
   calculateAvailableMinutes,
@@ -766,6 +767,22 @@ describe('Availability Utilities', () => {
       expect(isWithinBusinessHours(new Date('2026-11-16T15:30:00.000Z'), late, TZ)).toBe(true);
       expect(isWithinBusinessHours(new Date('2026-11-16T23:30:00.000Z'), hours, TZ)).toBe(true);
       expect(isWithinBusinessHours(new Date('2026-11-16T14:30:00.000Z'), hours, TZ)).toBe(false);
+    });
+
+    // #305: slots that already went by were reported as "Ocupados"
+    describe('countPastSlots', () => {
+      const daySlots = generateDaySlots('2026-11-16', hours, TZ);
+
+      it('counts the slots that start at or before the given instant', () => {
+        // 09:00, 09:30 and 10:00 are gone at 10:00 sharp
+        expect(countPastSlots(daySlots, at('2026-11-16', '10:00'))).toBe(3);
+        expect(countPastSlots(daySlots, at('2026-11-16', '10:10'))).toBe(3);
+      });
+
+      it('counts every slot once the day is over and none without an instant', () => {
+        expect(countPastSlots(daySlots, at('2026-11-16', '20:00'))).toBe(daySlots.length);
+        expect(countPastSlots(daySlots, undefined)).toBe(0);
+      });
     });
 
     describe('filterAvailableSlots', () => {

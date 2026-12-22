@@ -478,7 +478,7 @@ describe('NewCustomerForm', () => {
       });
     });
 
-    it('should navigate to appointments when button clicked', async () => {
+    it('does not offer to retry pets when the customer was saved without any (#304)', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => ({ id: 'customer-123' }),
@@ -488,21 +488,64 @@ describe('NewCustomerForm', () => {
 
       const nameInput = document.querySelectorAll('input[type="text"]')[0];
       fireEvent.change(nameInput, { target: { value: 'Juan' } });
-
-      const form = document.querySelector('form') as HTMLFormElement;
-      fireEvent.submit(form);
+      fireEvent.submit(document.querySelector('form') as HTMLFormElement);
 
       await waitFor(() => {
         expect(screen.getByText('¡Cliente creado exitosamente!')).toBeInTheDocument();
       });
 
-      // Click create appointment button
-      const appointmentButton = screen.getByRole('button', { name: /Crear Cita/ });
-      fireEvent.click(appointmentButton);
+      const submit = screen.getByTestId('submit-customer-button');
+      expect(submit).not.toHaveTextContent('Reintentar mascotas');
+      // Nothing is left to save: a second click must not post again
+      expect(submit).toBeDisabled();
+    });
 
-      expect(mockPush).toHaveBeenCalledWith(
-        expect.stringContaining('/dashboard/appointments/new')
-      );
+    it('should navigate to appointments with the pet when one was created', async () => {
+      mockFetch
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'customer-123' }) } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ pet: { id: 'pet-9', name: 'Max' } }),
+        } as Response);
+
+      render(<NewCustomerForm {...defaultProps} />);
+
+      fireEvent.change(document.querySelectorAll('input[type="text"]')[0], { target: { value: 'Juan' } });
+      const addPetButton = screen.getAllByRole('button').find((b) => b.textContent?.includes('Agregar Mascota'));
+      fireEvent.click(addPetButton!);
+      const textInputs = document.querySelectorAll('input[type="text"]');
+      fireEvent.change(textInputs[1], { target: { value: 'Max' } });
+      fireEvent.change(textInputs[2], { target: { value: 'Labrador' } });
+      fireEvent.change(document.querySelectorAll('input[type="date"]')[0], { target: { value: '2020-01-01' } });
+      fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Crear Cita para Max' }));
+
+      expect(mockPush).toHaveBeenCalledWith('/dashboard/appointments/new?customerId=customer-123&petId=pet-9');
+    });
+
+    it('offers to register a pet instead of an appointment when the customer has none (#302)', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 'customer-123' }),
+      } as Response);
+
+      render(<NewCustomerForm {...defaultProps} />);
+
+      fireEvent.change(document.querySelectorAll('input[type="text"]')[0], { target: { value: 'Juan' } });
+      fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+
+      await waitFor(() => {
+        expect(screen.getByText('¡Cliente creado exitosamente!')).toBeInTheDocument();
+      });
+
+      // An appointment needs a pet: the shortcut would lead to a form that cannot be submitted
+      expect(screen.queryByRole('button', { name: /Crear Cita/ })).not.toBeInTheDocument();
+      expect(screen.getByText(/Para agendar una cita primero registra una mascota/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar una mascota' }));
+
+      expect(mockPush).toHaveBeenCalledWith('/dashboard/pets/new?customerId=customer-123');
     });
 
     it('should navigate to customers when view list button clicked', async () => {

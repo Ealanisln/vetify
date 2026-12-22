@@ -21,6 +21,14 @@ export async function getDashboardStats(
     } | null
   }
 ): Promise<DashboardStats> {
+  // "Citas Programadas" and "Próximas Citas" describe the same set: visits
+  // still to come. One filter for both, so the number matches the list.
+  const upcomingAppointmentsWhere = {
+    tenantId,
+    dateTime: { gte: new Date() },
+    status: { notIn: [...INACTIVE_APPOINTMENT_STATUSES] }
+  };
+
   const [
     totalPets,
     totalAppointments,
@@ -29,7 +37,7 @@ export async function getDashboardStats(
     tenantSettings
   ] = await Promise.all([
     prisma.pet.count({ where: { tenantId, ...ACTIVE_OWNER_PETS } }),
-    prisma.appointment.count({ where: { tenantId } }),
+    prisma.appointment.count({ where: upcomingAppointmentsWhere }),
     // Optimized: Only select fields needed for dashboard display
     prisma.pet.findMany({
       where: { tenantId, ...ACTIVE_OWNER_PETS },
@@ -62,11 +70,7 @@ export async function getDashboardStats(
     }),
     // Optimized: Reduce nested include depth
     prisma.appointment.findMany({
-      where: {
-        tenantId,
-        dateTime: { gte: new Date() },
-        status: { notIn: [...INACTIVE_APPOINTMENT_STATUSES] }
-      },
+      where: upcomingAppointmentsWhere,
       select: {
         id: true,
         dateTime: true,

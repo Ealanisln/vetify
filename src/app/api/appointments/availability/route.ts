@@ -7,6 +7,7 @@ import { defaultDayHours } from '../../../../lib/business-hours';
 import {
   generateDaySlots,
   filterAvailableSlots,
+  countPastSlots,
   isWithinBusinessHours,
   serializeSlot,
   DEFAULT_BUSINESS_HOURS,
@@ -136,6 +137,7 @@ export async function GET(request: Request) {
           totalSlots: 0,
           availableCount: 0,
           occupiedCount: 0,
+          pastCount: 0,
           workingDay: false,
           message: 'Día no laborable'
         }
@@ -186,6 +188,11 @@ export async function GET(request: Request) {
       notBefore: isToday ? now : undefined,
     });
 
+    // A slot that already went by is not occupied: report it apart. A past
+    // slot that also had an appointment counts as past only.
+    const pastCount = countPastSlots(slots, isToday ? now : undefined);
+    const occupiedCount = slots.length - availableSlots.length - pastCount;
+
     // Obtener estadísticas del staff si se especifica
     let staffStats = null;
     if (validatedData.staffId) {
@@ -206,7 +213,8 @@ export async function GET(request: Request) {
         availableSlots: availableSlots.map(slot => serializeSlot(slot, timeZone)),
         totalSlots: slots.length,
         availableCount: availableSlots.length,
-        occupiedCount: slots.length - availableSlots.length,
+        occupiedCount,
+        pastCount,
         workingDay: true,
         businessHours: businessHours,
         staffStats
