@@ -2,7 +2,7 @@
 
 Lista viva de lo que falta. Lo más importante va arriba. Cuando algo se cierre, se marca con `[x]`, se anota la fecha y el PR, y se mueve a "Cerrados".
 
-Última actualización: 21/Dic/2026 (v1.15.1 en prod; las tandas 8 y 9 salen con v1.16.0)
+Última actualización: 22/Dic/2026 (v1.16.0 en prod; las tandas 10 y 11 salen con v1.17.0)
 
 ## Seguridad (revisión de prod del 3/Dic)
 
@@ -132,35 +132,49 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [ ] Los correos de aviso a Vetify sí salen, pero no se guardan en `EmailLog`: falla la llave foránea de `tenantId` (`src/lib/notifications/notification-logger.ts`).
 - [ ] Revisar en el dashboard de Stripe qué versión de la API tiene el endpoint live del webhook. Con el PR #298 el webhook acepta las dos formas; es para saber cuál recibe producción.
 
+**Tandas 10 y 11 (22/Dic):** #329 a #336, salen con v1.17.0. Cierran los hallazgos de los repasos del 21/Dic y de la pasada pública del 22/Dic (#324 a #328, PR #332). Nada se probó en navegador; cada PR trae su lista de verificación manual. Lo que quedó abierto:
+- [ ] **Probar el registro de una clínica nueva** antes o justo después del deploy: el banner de bienvenida aparece una vez, los eventos `CompleteRegistration` y `StartTrial` llegan a Meta y el panel no carga el píxel. El registro ahora sale con navegación completa (PR #334).
+- [ ] 💳 Decidir: una sola caja abierta por ubicación (PR #329) contra "Múltiples cajas por sucursal" que ofrece Profesional en precios. Conservar varias cajas pide un selector de caja en Punto de Venta.
+- [ ] 💳 Decidir: tarjeta y transferencia se pueden cobrar con la caja cerrada, y las transferencias no entran en ningún total de Caja (PR #330).
+- [ ] 💳 Decidir: quién puede registrar una salida de efectivo (hoy cualquier rol con permiso de ventas) y qué se hace con el "Cajero Responsable" en planes sin turnos (PR #336).
+- [ ] 💳 La venta en efectivo no reserva la caja mientras se cierra: una venta confirmada en ese instante puede quedar fuera del esperado. El cierre y los movimientos ya lo hacen (PR #336).
+- [ ] Punto de Venta: aviso en el carrito cuando la cantidad pasa de la existencia (el servidor ya la rechaza, #313), formato de montos y encabezado del ticket impreso (#317).
+- [ ] Inventario: "Responsable" en los movimientos de venta y valor del inventario con existencias negativas (#321).
+- [ ] Fechas un día antes en Caja → Turnos, en el periodo personalizado de Reportes de Caja (cambia el rango consultado) y en las promociones del panel de administración.
+- [ ] Accesibilidad: enlaces con botón anidado en la ficha del cliente, los avisos de mejora de plan y la landing; foco al elegir un resultado en Punto de Venta.
+- [ ] Vercel: `NEXT_PUBLIC_BASE_URL` apunta al dominio sin `www` (URLs canónicas, Open Graph y `robots.txt`); revisar el `Cache-Control` de `/api/pricing` en producción.
+- [ ] Los specs de E2E que visitan `/blog` ya no aplican.
+- [ ] Una clínica vencida no puede ni consultar sus datos: decidir si entra en modo lectura (viene de #301).
+
 **Repaso del flujo principal (21/Dic):** en `development.vetify.pro` con una clínica de prueba, antes de v1.16.0. Renovar la suscripción, crear cliente, mascota, cita y consulta funcionan. La venta no se completó porque la caja estaba cerrada; Caja tiene su revisión aparte. Lo que salió, cada uno con su issue:
-- [ ] La consulta queda a nombre de otro miembro del personal, no de quien la registra. _#299._
-- [ ] Meta Pixel se carga dentro del panel, duplica su ID e intenta enviar formularios (la CSP lo bloquea). _#300._
-- [ ] 💳 Una suscripción pagada vencida muestra el aviso de periodo de prueba; además, con el plan vencido no se puede ni consultar datos. _#301._
-- [ ] "Crear Cita para este cliente" no tiene salida si el cliente no tiene mascota. _#302._
-- [ ] Punto de Venta no avisa que la caja está cerrada hasta procesar la venta. _#303._
-- [ ] Tras crear un cliente sin mascotas el botón dice "Reintentar mascotas". _#304._
-- [ ] Contadores que no coinciden con las listas: citas programadas del inicio, total de consultas, horarios "ocupados". _#305._
-- [ ] Textos sin acentos, "Subscripción", plurales ("1 mascotas") y nombres inconsistentes (Equipo/Personal). _#306._
-- [ ] El aviso de instalar la app y el botón de reportar error tapan contenido; etiqueta "Plan Gratuito" con plan vencido. _#307._
-- [ ] Error de hidratación de React en la pantalla de Equipo. _#308._
-- [ ] Accesibilidad: campos sin etiqueta, resultados que no son botones, calendario en inglés. _#309._
+- [ ] La consulta queda a nombre de otro miembro del personal, no de quien la registra. El formulario ya muestra a nombre de quién se guarda (PR #331); la ruta ya atribuía a quien tiene la sesión, falta revisar en la base de desarrollo a qué registro de personal está ligada la cuenta de la clínica de prueba. _#299._
+- [x] Meta Pixel se carga dentro del panel, duplica su ID e intenta enviar formularios (la CSP lo bloquea). _#300, PR #334, 22/Dic._
+- [x] 💳 Una suscripción pagada vencida muestra el aviso de periodo de prueba; además, con el plan vencido no se puede ni consultar datos. _#301, PR #334, 22/Dic._
+- [x] "Crear Cita para este cliente" no tiene salida si el cliente no tiene mascota. _#302, PR #331, 22/Dic._
+- [x] Punto de Venta no avisa que la caja está cerrada hasta procesar la venta. _#303, PR #330, 22/Dic._
+- [x] Tras crear un cliente sin mascotas el botón dice "Reintentar mascotas". _#304, PR #331, 22/Dic._
+- [x] Contadores que no coinciden con las listas: citas programadas del inicio, total de consultas, horarios "ocupados". _#305, PR #331, 22/Dic._
+- [x] Textos sin acentos, "Subscripción", plurales ("1 mascotas") y nombres inconsistentes (Equipo/Personal). _#306, PR #334 y #335, 22/Dic._
+- [x] El aviso de instalar la app y el botón de reportar error tapan contenido; etiqueta "Plan Gratuito" con plan vencido. _#307, PR #334, 22/Dic._
+- [x] Error de hidratación de React en la pantalla de Equipo. _#308, PR #334, 22/Dic._
+- [x] Accesibilidad: campos sin etiqueta, resultados que no son botones, calendario en inglés. _#309, PR #335, 22/Dic._
 - [ ] `__tests__/unit/lib/auth.test.ts` prueba funciones que no existen en `src/lib/auth.ts`: reescribirlo o borrarlo.
 
 **Revisión de Caja y Punto de Venta (21/Dic):** en `development.vetify.pro` con la misma clínica de prueba. El flujo básico funciona completo: abrir caja, vender en efectivo, ticket, cerrar (exacto y con diferencia) y bloqueo al vender con caja cerrada. Ningún hallazgo lo introduce v1.16.0. Lo que salió, en el orden en que conviene atenderlo:
-- [ ] La venta en efectivo exige una caja abierta "hoy" en UTC: fallaría después de las 18:00 de México si la caja se abrió antes (`src/lib/sales.ts:293-308`). Visto en código, falta reproducirlo. _#312._
-- [ ] Se puede vender más de lo que hay y el stock queda negativo. _#313._
-- [ ] El cierre no muestra la diferencia ni pide confirmación; un faltante solo se ve en la pestaña Gestión. _#315._
-- [ ] No hay forma de registrar entradas ni salidas de efectivo; un retiro sale como faltante al cerrar. Función faltante. _#314._
-- [ ] Con turnos o varias cajas la conciliación sale mal: la venta no se liga al turno y el esperado del cierre se calcula por ubicación, no por caja. Hoy no se nota porque nadie puede entrar a Turnos. **Va antes que #311.** _#316._
-- [ ] 💳 Turnos y Reportes de Caja responden 403 en todos los planes. Confirmado en prod el 21/Dic: ningún plan trae `features.shiftManagement` y los tres tienen `maxCashRegisters` en 1, aunque la página de precios ofrece turnos y cajas ilimitadas en Profesional. Se corrige actualizando el registro del plan, **después de #316**. Falta decidir si mientras tanto se ajusta el texto de precios. _#311._
-- [ ] Menores: ventas en la ficha del cliente, 500 en vez de 400 en el API de caja, cajero responsable que se descarta, "Cajas del Día" con todo el historial, tarjetas que tardan 30 s, desborde a 375 px, `alert()` nativo, formato de montos y encabezado en el ticket impreso. _#317._
+- [x] La venta en efectivo exige una caja abierta "hoy" en UTC: fallaría después de las 18:00 de México si la caja se abrió antes (`src/lib/sales.ts:293-308`). Visto en código, falta reproducirlo. _#312, PR #329, 22/Dic._
+- [x] Se puede vender más de lo que hay y el stock queda negativo. _#313, PR #329, 22/Dic._
+- [x] El cierre no muestra la diferencia ni pide confirmación; un faltante solo se ve en la pestaña Gestión. _#315, PR #330, 22/Dic._
+- [x] No hay forma de registrar entradas ni salidas de efectivo; un retiro sale como faltante al cerrar. Función faltante. _#314, PR #336, 22/Dic._
+- [x] Con turnos o varias cajas la conciliación sale mal: la venta no se liga al turno y el esperado del cierre se calcula por ubicación, no por caja. Hoy no se nota porque nadie puede entrar a Turnos. **Va antes que #311.** _#316, PR #329, 22/Dic._
+- [ ] 💳 Turnos y Reportes de Caja responden 403 en todos los planes. Confirmado en prod el 21/Dic: ningún plan trae `features.shiftManagement` y los tres tienen `maxCashRegisters` en 1, aunque la página de precios ofrece turnos y cajas ilimitadas en Profesional. Se corrige actualizando el registro del plan, **después de #316**. Falta decidir si mientras tanto se ajusta el texto de precios. Corregido en la base de desarrollo el 22/Dic; en producción se aplica después del deploy de v1.17.0. _#311._
+- [x] Menores: ventas en la ficha del cliente, 500 en vez de 400 en el API de caja, cajero responsable que se descarta, "Cajas del Día" con todo el historial, tarjetas que tardan 30 s, desborde a 375 px, `alert()` nativo, formato de montos y encabezado en el ticket impreso. _#317, PR #336, 22/Dic._
 - [ ] Falta probar: turnos y entrega de turno (dependen de #311), segunda caja en la misma ubicación, venta después de las 18:00 con caja abierta antes, e impresión en impresora física.
 
 **Repaso de inventario, equipo, reserva pública y exportaciones (21/Dic):** misma clínica de prueba. Funcionan: alta y edición de producto, alta de personal e invitación, validación de correo repetido, página pública, solicitud de cita (llega al Dashboard y crea al cliente), exportar Resumen, Clientes y Servicios en CSV, y el código QR en PDF, PNG y SVG. Modo oscuro limpio en 12 pantallas, en escritorio y a 375 px. Lo que salió:
-- [ ] Reportes por Ubicación no carga: filtra citas con un estado que no existe (`src/lib/reports-location.ts:420`) y muestra el error de la base. Bloquea el PDF por ubicación y el comparativo. _#318._
-- [ ] "Exportar Ingresos" no descarga nada: `TypeError` en `AdvancedReportsSection.tsx`. _#319._
-- [ ] La confirmación de la reserva pública y el vencimiento en inventario muestran un día antes del capturado. _#320._
-- [ ] Inventario: signos y neto mal en Movimientos, "Vendido (90d)" negativo, pestaña Vencimientos vacía con un producto por vencer, y otros menores. _#321._
+- [x] Reportes por Ubicación no carga: filtra citas con un estado que no existe (`src/lib/reports-location.ts:420`) y muestra el error de la base. Bloquea el PDF por ubicación y el comparativo. _#318, PR #333, 22/Dic._
+- [x] "Exportar Ingresos" no descarga nada: `TypeError` en `AdvancedReportsSection.tsx`. _#319, PR #333, 22/Dic._
+- [x] La confirmación de la reserva pública y el vencimiento en inventario muestran un día antes del capturado. _#320, PR #333, 22/Dic._
+- [x] Inventario: signos y neto mal en Movimientos, "Vendido (90d)" negativo, pestaña Vencimientos vacía con un producto por vencer, y otros menores. _#321, PR #333, 22/Dic._
 - [ ] Falta probar: el correo de invitación y aceptar la invitación (no hay acceso al buzón), el PDF por ubicación (depende de #318), el PDF de Reportes de Caja (depende de #311) y gestos táctiles en un teléfono real.
 
 **La red de pruebas:**
