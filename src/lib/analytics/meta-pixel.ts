@@ -13,6 +13,7 @@
 import * as Sentry from '@sentry/nextjs';
 import type { MetaPixelEvent } from './types';
 import { logTrackingEvent, isTrackingEnabled } from './privacy';
+import { isMetaPixelRoute } from './pixel-routes';
 
 /**
  * Check if Meta Pixel is loaded and available
@@ -30,19 +31,31 @@ export function getPixelId(): string | null {
   return process.env.NEXT_PUBLIC_META_PIXEL_ID || null;
 }
 
+const FBEVENTS_SRC = 'https://connect.facebook.net/en_US/fbevents.js';
+
 /**
- * Initialize Meta Pixel
- * This function should be called once when the application loads
+ * Load the Meta Pixel and initialise the pixel ID, once per document.
  *
- * Note: The actual pixel script should be loaded via Script tag in layout.tsx
- * This function only initializes the pixel after the script has loaded
+ * This is the only place that injects fbevents.js and calls
+ * fbq('init'). It used to happen twice (an inline script in the root layout
+ * plus the provider), which made Meta report "Duplicate Pixel ID". Calling it
+ * again is a no-op, and it refuses to load outside the allowed routes
+ * (see pixel-routes.ts).
  *
- * @returns Whether initialization was successful
+ * @returns Whether the pixel is available after the call
  */
-export function initMetaPixel(): boolean {
-  // Skip initialization if not in browser or tracking is disabled
+export function loadMetaPixel(): boolean {
   if (typeof window === 'undefined' || !isTrackingEnabled()) {
     return false;
+  }
+
+  if (!isMetaPixelRoute(window.location.pathname)) {
+    return false;
+  }
+
+  // Already loaded and initialised in this document
+  if (isPixelLoaded()) {
+    return true;
   }
 
   const pixelId = getPixelId();
@@ -56,16 +69,33 @@ export function initMetaPixel(): boolean {
     return false;
   }
 
-  // Check if pixel script is loaded
-  if (!isPixelLoaded()) {
-    if (process.env.NODE_ENV === 'development') {
-      console.warn('[Meta Pixel] Pixel script not loaded yet. Waiting...');
-    }
-    return false;
-  }
-
   try {
-    // Initialize the pixel
+    // Meta's standard bootstrap: a queueing stub that fbevents.js replaces
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const fbq: any = function (...args: unknown[]) {
+      if (fbq.callMethod) {
+        fbq.callMethod(...args);
+      } else {
+        fbq.queue.push(args);
+      }
+    };
+    fbq.push = fbq;
+    fbq.loaded = true;
+    fbq.version = '2.0';
+    fbq.queue = [];
+    window.fbq = fbq;
+    if (!window._fbq) window._fbq = fbq;
+
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = FBEVENTS_SRC;
+    const firstScript = document.getElementsByTagName('script')[0];
+    if (firstScript?.parentNode) {
+      firstScript.parentNode.insertBefore(script, firstScript);
+    } else {
+      document.head.appendChild(script);
+    }
+
     window.fbq?.('init', pixelId);
 
     if (process.env.NODE_ENV === 'development') {
@@ -84,6 +114,22 @@ export function initMetaPixel(): boolean {
 }
 
 /**
+ * @deprecated Use loadMetaPixel(). Kept as an alias so no caller can
+ * initialise the pixel ID a second time.
+ */
+export function initMetaPixel(): boolean {
+  return loadMetaPixel();
+}
+
+/**
+ * Events are only sent from the allowed routes, even if the pixel script is
+ * still in memory after a client-side navigation into the app.
+ */
+function isOnPixelRoute(): boolean {
+  return typeof window !== 'undefined' && isMetaPixelRoute(window.location.pathname);
+}
+
+/**
  * Track a standard Meta Pixel event
  *
  * @param eventName - Standard event name (e.g., 'PageView', 'Purchase')
@@ -95,6 +141,10 @@ export function trackEvent(
 ): void {
   if (!isTrackingEnabled()) {
     logTrackingEvent(eventName, params);
+    return;
+  }
+
+  if (!isOnPixelRoute()) {
     return;
   }
 
@@ -131,6 +181,10 @@ export function trackCustomEvent(
 ): void {
   if (!isTrackingEnabled()) {
     logTrackingEvent(`Custom: ${eventName}`, params);
+    return;
+  }
+
+  if (!isOnPixelRoute()) {
     return;
   }
 

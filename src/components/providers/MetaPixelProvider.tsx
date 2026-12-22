@@ -1,8 +1,10 @@
 /**
  * Meta Pixel Provider
  *
- * This component initializes the Meta Pixel and tracks page views automatically
- * when the user navigates through the application.
+ * Loads the Meta Pixel and tracks page views, on the allowed routes only
+ * (marketing pages and the signup funnel, see lib/analytics/pixel-routes.ts).
+ * It is the single owner of the pixel: nothing else injects the script or
+ * initialises the pixel ID.
  *
  * It should be added to the provider hierarchy in app/providers.tsx
  */
@@ -12,68 +14,55 @@
 import { useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import * as Sentry from '@sentry/nextjs';
-import { initMetaPixel, trackPageView } from '@/lib/analytics/meta-pixel';
+import { isPixelLoaded, loadMetaPixel, trackPageView } from '@/lib/analytics/meta-pixel';
+import { isMetaPixelRoute } from '@/lib/analytics/pixel-routes';
 import { isTrackingEnabled } from '@/lib/analytics/privacy';
 
 interface MetaPixelProviderProps {
   children: React.ReactNode;
+  /** Injectable for tests; defaults to a full reload of the current URL */
+  reloadPage?: () => void;
 }
 
-export function MetaPixelProvider({ children }: MetaPixelProviderProps) {
+const defaultReloadPage = () => window.location.reload();
+
+export function MetaPixelProvider({
+  children,
+  reloadPage = defaultReloadPage,
+}: MetaPixelProviderProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Initialize pixel on mount
   useEffect(() => {
     if (!isTrackingEnabled()) {
-      if (process.env.NODE_ENV === 'development') {
-        console.log(
-          '[Meta Pixel] Tracking disabled in development. ' +
-            'Set NEXT_PUBLIC_META_PIXEL_DEBUG=true to enable.'
-        );
-      }
       return;
     }
 
-    // Wait a bit for the pixel script to load
-    const timer = setTimeout(() => {
-      try {
-        const initialized = initMetaPixel();
-
-        if (initialized) {
-          // Track initial page view
-          trackPageView();
-        }
-      } catch (error) {
-        // Log error but don't crash the app if pixel initialization fails
-        console.error('[Meta Pixel] Initialization error:', error);
-        Sentry.captureException(error, {
-          tags: { category: 'meta_pixel', operation: 'provider_init' }
-        });
+    if (!isMetaPixelRoute(pathname)) {
+      // A script cannot be unloaded. If the visitor got here by client-side
+      // navigation from a page that loaded the pixel (onboarding -> dashboard),
+      // it is still in memory watching clicks and forms. A full reload of the
+      // same URL gives a document that never loaded it; it happens at most
+      // once, because the reloaded page has no pixel.
+      if (isPixelLoaded()) {
+        reloadPage();
       }
-    }, 100);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  // Track page views on route changes
-  useEffect(() => {
-    if (!isTrackingEnabled()) {
       return;
     }
 
     try {
-      // Track page view when route changes
-      trackPageView();
+      if (loadMetaPixel()) {
+        trackPageView();
+      }
     } catch (error) {
-      // Log error but don't crash the app if page view tracking fails
+      // Log error but don't crash the app if the pixel fails
       console.error('[Meta Pixel] Page view tracking error:', error);
       Sentry.captureException(error, {
         tags: { category: 'meta_pixel', operation: 'page_view' },
         contexts: { route: { pathname, searchParams: searchParams?.toString() } }
       });
     }
-  }, [pathname, searchParams]);
+  }, [pathname, searchParams, reloadPage]);
 
   // This provider doesn't render anything visual, just returns children
   return <>{children}</>;
