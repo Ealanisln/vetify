@@ -20,9 +20,10 @@ import {
   X
 } from 'lucide-react';
 import type { Tenant } from '@prisma/client';
-import { format, differenceInCalendarDays } from 'date-fns';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 import { es } from 'date-fns/locale';
-import { calculateTrialDaysRemaining } from '../../lib/trial/utils';
+import { clinicToday, getClinicTimeZone } from '../../lib/clinic-timezone';
 import { redirectToCustomerPortal } from '../../lib/payments/actions';
 import { formatClinicDeadline } from '../../lib/subscription/display';
 import { TRIAL_WARNING_DAYS, STORAGE_TTL_NOTIFICATION_DISMISSAL } from '../../lib/constants';
@@ -68,14 +69,26 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
     setIsDismissed(true);
   };
 
-  // Calcular días restantes - usar trialEndsAt para períodos de prueba
+  // Dates and day counts follow the clinic's calendar, not the renderer's.
+  // The server runs in UTC and the browser in the clinic's zone: reading the
+  // local day on each side gave two different texts and React failed to
+  // hydrate /dashboard (error #418).
+  const timeZone = getClinicTimeZone(tenant);
+  const formatClinicDate = (date: Date | string, pattern: string) =>
+    formatInTimeZone(new Date(date), timeZone, pattern, { locale: es });
+  const clinicDaysUntil = (date: Date | string) =>
+    differenceInCalendarDays(
+      parseISO(clinicToday(timeZone, new Date(date))),
+      parseISO(clinicToday(timeZone))
+    );
+
+  // Days left: trialEndsAt during a trial (negative once it expired),
+  // subscriptionEndsAt for a paid subscription
   const getDaysRemaining = () => {
     if (isInTrial) {
-      // Para trials, usar la función específica que maneja días negativos
-      return calculateTrialDaysRemaining(tenant);
+      return tenant.trialEndsAt ? clinicDaysUntil(tenant.trialEndsAt) : null;
     } else if (subscriptionEndsAt) {
-      // Para suscripciones pagadas, usar subscriptionEndsAt
-      return differenceInCalendarDays(new Date(subscriptionEndsAt), new Date());
+      return clinicDaysUntil(subscriptionEndsAt);
     }
     return null;
   };
@@ -104,7 +117,7 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
         type: 'subscription-expired' as const,
         icon: CalendarX,
         title: 'Suscripción Expirada',
-        description: `Tu suscripción pagada ha expirado${subscriptionEndsAt ? ` el ${format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es })}` : ''}. Renueva para continuar usando todas las funciones.`,
+        description: `Tu suscripción pagada ha expirado${subscriptionEndsAt ? ` el ${formatClinicDate(subscriptionEndsAt, 'dd MMMM yyyy')}` : ''}. Renueva para continuar usando todas las funciones.`,
         bgColor: 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-700',
         textColor: 'text-red-800 dark:text-red-400',
         iconColor: 'text-red-600 dark:text-red-400',
@@ -145,7 +158,7 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
         type: 'warning' as const,
         icon: XCircle,
         title: '📋 Suscripción Cancelada',
-        description: `Tu suscripción termina el ${subscriptionEndsAt ? format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es }) : ''}. Renueva para mantener el acceso.`,
+        description: `Tu suscripción termina el ${subscriptionEndsAt ? formatClinicDate(subscriptionEndsAt, 'dd MMMM yyyy') : ''}. Renueva para mantener el acceso.`,
         bgColor: 'bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-700',
         textColor: 'text-orange-800 dark:text-orange-400',
         iconColor: 'text-orange-600 dark:text-orange-400',
@@ -171,7 +184,7 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
         type: 'trial-active' as const,
         icon: Gift,
         title: '🎉 ¡Tu prueba gratis de 30 días ha comenzado!',
-        description: `Disfruta de todas las funciones premium hasta el ${subscriptionEndsAt ? format(new Date(subscriptionEndsAt), 'dd MMMM yyyy', { locale: es }) : ''}. No se te cobrará nada durante este periodo.`,
+        description: `Disfruta de todas las funciones premium hasta el ${subscriptionEndsAt ? formatClinicDate(subscriptionEndsAt, 'dd MMMM yyyy') : ''}. No se te cobrará nada durante este periodo.`,
         bgColor: 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-700',
         textColor: 'text-green-800 dark:text-green-400',
         iconColor: 'text-green-600 dark:text-green-400',
@@ -317,7 +330,7 @@ export function SubscriptionNotifications({ tenant }: SubscriptionNotificationsP
               <div className="flex items-center justify-center sm:justify-start gap-2 text-xs md:text-sm">
                 <CalendarX className={`h-4 w-4 ${config.iconColor}`} />
                 <span className={config.textColor}>
-                  Expirada el {format(new Date(subscriptionEndsAt), 'dd MMM yyyy', { locale: es })}
+                  Expirada el {formatClinicDate(subscriptionEndsAt, 'dd MMM yyyy')}
                 </span>
               </div>
             )}

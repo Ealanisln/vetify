@@ -311,7 +311,7 @@ export function CajaReportsMain({ tenantId }: CajaReportsMainProps) {
                     <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground uppercase">Cajero</th>
                     <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground uppercase">Horario</th>
                     <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground uppercase">Estado</th>
-                    <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground uppercase">Txns</th>
+                    <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground uppercase">Movimientos</th>
                     <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground uppercase">Diferencia</th>
                     <th className="text-center px-4 py-2 text-xs font-medium text-muted-foreground uppercase">Acción</th>
                   </tr>

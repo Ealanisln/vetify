@@ -149,6 +149,14 @@ export default function SalesPageClient({}: SalesPageClientProps) {
   // Solo el efectivo pasa por la caja
   const cashBlockedByClosedDrawer = paymentMethod === 'CASH' && drawerStatus === 'closed';
 
+  // Reasons the sale button is disabled that the cashier can fix, said on
+  // screen and tied to the button. The rule that disables it is unchanged.
+  const customerMissing = cartItems.length > 0 && !selectedCustomer && !isGeneralSale;
+  const processSaleDescribedBy =
+    [customerMissing && 'process-sale-hint', cashBlockedByClosedDrawer && 'cash-needs-drawer-hint']
+      .filter(Boolean)
+      .join(' ') || undefined;
+
   // Build location query param
   const getLocationParam = () => {
     if (!isAllLocations && currentLocation?.id) {
@@ -679,7 +687,7 @@ export default function SalesPageClient({}: SalesPageClientProps) {
               ))}
             </select>
             {cashBlockedByClosedDrawer && (
-              <p className="mt-2 text-sm text-amber-700 dark:text-amber-300" data-testid="cash-needs-drawer-hint">
+              <p id="cash-needs-drawer-hint" className="mt-2 text-sm text-amber-700 dark:text-amber-300" data-testid="cash-needs-drawer-hint">
                 Abre la caja para cobrar en efectivo, o elige otra forma de pago.{' '}
                 <Link href="/dashboard/caja" className="font-medium underline">
                   Ir a Caja
@@ -699,12 +707,22 @@ export default function SalesPageClient({}: SalesPageClientProps) {
                     ? 'Abre la caja para cobrar en efectivo'
                     : undefined
               }
+              aria-describedby={processSaleDescribedBy}
               className="w-full flex items-center justify-center px-4 py-2 border border-transparent rounded-md shadow-sm text-white bg-[#75a99c] hover:bg-[#5b9788] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#75a99c] disabled:opacity-50 disabled:cursor-not-allowed"
               data-testid="process-sale-button"
             >
               <CreditCardIcon className="h-4 w-4 mr-2" />
               {isProcessing ? 'Procesando...' : 'Procesar Venta'}
             </button>
+            {customerMissing && (
+              <p
+                id="process-sale-hint"
+                className="text-sm text-amber-700 dark:text-amber-300"
+                data-testid="process-sale-hint"
+              >
+                Elige un cliente o pulsa &quot;Venta General&quot; para procesar la venta.
+              </p>
+            )}
             
             <button
               onClick={() => setShowSaleModal(true)}
