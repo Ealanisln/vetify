@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CalendarIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
-import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subMonths } from 'date-fns';
+import { format, parseISO, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 export type PeriodType = 'day' | 'week' | 'month' | 'lastMonth' | 'custom';
@@ -51,8 +51,10 @@ export function getPeriodDates(type: PeriodType, customStart?: string, customEnd
       break;
     case 'custom':
       if (customStart && customEnd) {
-        startDate = new Date(customStart);
-        endDate = new Date(customEnd);
+        // parseISO reads a yyyy-MM-dd as a local day; new Date() reads it as
+        // UTC midnight, which west of Greenwich is the day before.
+        startDate = parseISO(customStart);
+        endDate = parseISO(customEnd);
         label = `${format(startDate, 'd MMM', { locale: es })} - ${format(endDate, 'd MMM', { locale: es })}`;
       } else {
         startDate = now;

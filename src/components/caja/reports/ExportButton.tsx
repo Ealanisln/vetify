@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ArrowDownTrayIcon, DocumentTextIcon, TableCellsIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
+import { format, parseISO } from 'date-fns';
 
 interface ExportData {
   summary: {
@@ -41,7 +42,7 @@ interface ExportData {
     status: string;
     transactionCount: number;
   }>;
-  period: { start: string; end: string };
+  period: { start: string; end: string; startDate?: string; endDate?: string };
 }
 
 interface ExportButtonProps {
@@ -62,8 +63,10 @@ export function ExportButton({ data, loading }: ExportButtonProps) {
   const [showDropdown, setShowDropdown] = useState(false);
   const [exporting, setExporting] = useState(false);
 
+  // Takes a clinic calendar day (yyyy-MM-dd) or an instant. parseISO reads the
+  // plain day as a local day, so it is not moved by the browser's timezone.
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('es-MX', {
+    return parseISO(dateString).toLocaleDateString('es-MX', {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
@@ -86,7 +89,7 @@ export function ExportButton({ data, loading }: ExportButtonProps) {
 
       // Header
       lines.push('REPORTE DE CAJA');
-      lines.push(`Período: ${formatDate(data.period.start)} - ${formatDate(data.period.end)}`);
+      lines.push(`Período: ${formatDate(data.period.startDate ?? data.period.start)} - ${formatDate(data.period.endDate ?? data.period.end)}`);
       lines.push('');
 
       // Summary
@@ -146,7 +149,7 @@ export function ExportButton({ data, loading }: ExportButtonProps) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `reporte-caja-${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `reporte-caja-${format(new Date(), 'yyyy-MM-dd')}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

@@ -140,7 +140,8 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [ ] 💳 La venta en efectivo no reserva la caja mientras se cierra: una venta confirmada en ese instante puede quedar fuera del esperado. El cierre y los movimientos ya lo hacen (PR #336).
 - [ ] Punto de Venta: aviso en el carrito cuando la cantidad pasa de la existencia (el servidor ya la rechaza, #313), formato de montos y encabezado del ticket impreso (#317).
 - [ ] Inventario: "Responsable" en los movimientos de venta y valor del inventario con existencias negativas (#321).
-- [ ] Fechas un día antes en Caja → Turnos, en el periodo personalizado de Reportes de Caja (cambia el rango consultado) y en las promociones del panel de administración.
+- [x] Fechas un día antes en el periodo personalizado de Reportes de Caja (cambiaba el rango consultado). El rango ya se arma con el día de la clínica, también en "Hoy", "Esta semana", "Este mes" y "Mes pasado", que después de las 18:00 de México sumaban el día siguiente; el desglose por hora del detalle de turno y el CSV usan la hora y el día de la clínica _22/Dic, rama `fix/w12-caja-reports-clinic-day`, sin PR todavía._
+- [ ] Fechas un día antes en las promociones del panel de administración. Caja → Turnos ya quedó (PR #340).
 - [ ] Accesibilidad: enlaces con botón anidado en la ficha del cliente, los avisos de mejora de plan y la landing; foco al elegir un resultado en Punto de Venta.
 - [ ] Vercel: `NEXT_PUBLIC_BASE_URL` apunta al dominio sin `www` (URLs canónicas, Open Graph y `robots.txt`); revisar el `Cache-Control` de `/api/pricing` en producción.
 - [ ] Los specs de E2E que visitan `/blog` ya no aplican.

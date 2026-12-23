@@ -16,7 +16,7 @@ interface CajaReportsMainProps {
 }
 
 interface ReportData {
-  period: { start: string; end: string };
+  period: { start: string; end: string; startDate?: string; endDate?: string };
   summary: {
     totalIncome: number;
     totalExpenses: number;
