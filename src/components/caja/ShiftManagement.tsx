@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { format } from 'date-fns';
+import { format, isValid, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
   PlusIcon,
@@ -102,6 +102,13 @@ export function ShiftManagement({ tenantId, canOperate = true }: ShiftManagement
   }, [fetchShifts]);
 
   const activeShifts = shifts.filter((s) => s.status === 'ACTIVE');
+
+  // parseISO reads yyyy-MM-dd as a local calendar day; new Date() reads it as
+  // UTC midnight, which in Mexico is still the day before.
+  const selectedDay = parseISO(selectedDate);
+  const historyHeading = isValid(selectedDay)
+    ? `Turnos del ${format(selectedDay, "d 'de' MMMM, yyyy", { locale: es })}`
+    : 'Turnos';
 
   const handleEndShift = (shift: CashShift) => {
     setSelectedShift(shift);
@@ -260,7 +267,7 @@ export function ShiftManagement({ tenantId, canOperate = true }: ShiftManagement
         <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
             <h3 className="text-sm font-medium text-foreground">
-              Turnos del {format(new Date(selectedDate), "d 'de' MMMM, yyyy", { locale: es })}
+              {historyHeading}
             </h3>
           </div>
           <ShiftHistoryTable
