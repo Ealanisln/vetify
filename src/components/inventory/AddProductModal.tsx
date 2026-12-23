@@ -182,10 +182,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="form-label">
+              <label htmlFor="add-product-name" className="form-label">
                 Nombre del Producto *
               </label>
               <input
+                id="add-product-name"
                 type="text"
                 name="name"
                 value={formData.name}
@@ -197,10 +198,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="form-label">
+              <label htmlFor="add-product-category" className="form-label">
                 Categoría *
               </label>
               <select
+                id="add-product-category"
                 name="category"
                 value={formData.category}
                 onChange={handleInputChange}
@@ -220,10 +222,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             {/* Location selector - only show when multiple locations (professional+ plans) */}
             {locations.length > 1 && (
               <div>
-                <label className="form-label">
+                <label htmlFor="add-product-locationId" className="form-label">
                   Sucursal *
                 </label>
                 <select
+                  id="add-product-locationId"
                   name="locationId"
                   value={formData.locationId}
                   onChange={handleInputChange}
@@ -241,10 +244,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             )}
 
             <div>
-              <label className="form-label">
+              <label htmlFor="add-product-brand" className="form-label">
                 Marca
               </label>
               <input
+                id="add-product-brand"
                 type="text"
                 name="brand"
                 value={formData.brand}
@@ -254,10 +258,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="form-label">
+              <label htmlFor="add-product-presentation" className="form-label">
                 Presentación
               </label>
               <input
+                id="add-product-presentation"
                 type="text"
                 name="presentation"
                 value={formData.presentation}
@@ -268,10 +273,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-measure" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Unidad de Medida
               </label>
               <input
+                id="add-product-measure"
                 type="text"
                 name="measure"
                 value={formData.measure}
@@ -282,10 +288,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-activeCompound" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Principio Activo
               </label>
               <input
+                id="add-product-activeCompound"
                 type="text"
                 name="activeCompound"
                 value={formData.activeCompound}
@@ -302,10 +309,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-quantity" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Cantidad Inicial
               </label>
               <input
+                id="add-product-quantity"
                 type="number"
                 name="quantity"
                 value={formData.quantity}
@@ -317,10 +325,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-minStock" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Stock Mínimo
               </label>
               <input
+                id="add-product-minStock"
                 type="number"
                 name="minStock"
                 value={formData.minStock}
@@ -332,10 +341,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-cost" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Costo
               </label>
               <input
+                id="add-product-cost"
                 type="number"
                 name="cost"
                 value={formData.cost}
@@ -347,10 +357,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-price" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Precio de Venta
               </label>
               <input
+                id="add-product-price"
                 type="number"
                 name="price"
                 value={formData.price}
@@ -369,10 +380,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-storageLocation" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Ubicación
               </label>
               <input
+                id="add-product-storageLocation"
                 type="text"
                 name="storageLocation"
                 value={formData.storageLocation}
@@ -383,10 +395,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-expirationDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Fecha de Vencimiento
               </label>
               <input
+                id="add-product-expirationDate"
                 type="date"
                 name="expirationDate"
                 value={formData.expirationDate}
@@ -396,10 +409,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-batchNumber" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Número de Lote
               </label>
               <input
+                id="add-product-batchNumber"
                 type="text"
                 name="batchNumber"
                 value={formData.batchNumber}
@@ -409,10 +423,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-description" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Descripción
               </label>
               <textarea
+                id="add-product-description"
                 name="description"
                 value={formData.description}
                 onChange={handleInputChange}
@@ -422,10 +437,11 @@ export function AddProductModal({ isOpen, onClose, onSuccess, tenantId }: AddPro
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="add-product-specialNotes" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Notas Especiales
               </label>
               <textarea
+                id="add-product-specialNotes"
                 name="specialNotes"
                 value={formData.specialNotes}
                 onChange={handleInputChange}
