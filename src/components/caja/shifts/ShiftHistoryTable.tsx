@@ -137,7 +137,7 @@ export function ShiftHistoryTable({ shifts, loading, onShiftClick }: ShiftHistor
               Diferencia
             </th>
             <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Txns
+              Movimientos
             </th>
             <th className="text-center px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">
               Acción

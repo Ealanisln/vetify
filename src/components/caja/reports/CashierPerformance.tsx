@@ -101,7 +101,7 @@ export function CashierPerformance({ data, loading }: CashierPerformanceProps) {
                 </span>
               </th>
               <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Txns
+                Movimientos
               </th>
               <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 Diferencia

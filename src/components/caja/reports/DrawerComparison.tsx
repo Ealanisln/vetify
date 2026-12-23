@@ -84,7 +84,7 @@ export function DrawerComparison({ data, loading }: DrawerComparisonProps) {
                 Neto
               </th>
               <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Txns
+                Movimientos
               </th>
               <th className="text-right px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 Turnos
