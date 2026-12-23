@@ -139,9 +139,12 @@ El detalle completo está en `docs/AUDITORIA-FLUJOS-2026-11.md`. Aquí solo va l
 - [ ] 💳 Decidir: quién puede registrar una salida de efectivo (hoy cualquier rol con permiso de ventas) y qué se hace con el "Cajero Responsable" en planes sin turnos (PR #336).
 - [ ] 💳 La venta en efectivo no reserva la caja mientras se cierra: una venta confirmada en ese instante puede quedar fuera del esperado. El cierre y los movimientos ya lo hacen (PR #336).
 - [ ] Punto de Venta: aviso en el carrito cuando la cantidad pasa de la existencia (el servidor ya la rechaza, #313), formato de montos y encabezado del ticket impreso (#317).
+- [x] Punto de Venta: "Procesar Venta" deshabilitado sin explicación cuando falta el cliente; ahora un texto junto al botón pide elegir un cliente o pulsar "Venta General". _#317, prueba en navegador del 22/Dic, rama `fix/w12-caja-pos-details`._
+- [x] Caja: la columna "Txns" ahora dice "Movimientos" (ventas más entradas y salidas de efectivo del turno) en el historial de turnos y en tres tablas de Reportes de Caja. _#317, prueba en navegador del 22/Dic, rama `fix/w12-caja-pos-details`._
 - [ ] Inventario: "Responsable" en los movimientos de venta y valor del inventario con existencias negativas (#321).
 - [ ] Fechas un día antes en Caja → Turnos, en el periodo personalizado de Reportes de Caja (cambia el rango consultado) y en las promociones del panel de administración.
 - [ ] Accesibilidad: enlaces con botón anidado en la ficha del cliente, los avisos de mejora de plan y la landing; foco al elegir un resultado en Punto de Venta.
+- [x] Accesibilidad: los modales "Iniciar Turno", "Terminar Turno" y "Entregar Turno" cierran con Escape, su X se llama "Cerrar" y se anuncian como diálogo; las 15 etiquetas de "Agregar Producto" (y "Sucursal") quedaron ligadas a su campo. _Prueba en navegador del 22/Dic, rama `fix/w12-caja-pos-details`._
 - [ ] Vercel: `NEXT_PUBLIC_BASE_URL` apunta al dominio sin `www` (URLs canónicas, Open Graph y `robots.txt`); revisar el `Cache-Control` de `/api/pricing` en producción.
 - [ ] Los specs de E2E que visitan `/blog` ya no aplican.
 - [ ] Una clínica vencida no puede ni consultar sus datos: decidir si entra en modo lectura (viene de #301).
