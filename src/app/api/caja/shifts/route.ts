@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { checkShiftManagementAccess } from '@/lib/plan-limits';
 import { findUserById } from '@/lib/db/queries/users';
 import { staffAccessDeniedResponse } from '@/lib/staff-access';
+import { clinicDayRange, parseClinicDate } from '@/lib/clinic-timezone';
+import { getTenantTimeZone } from '@/lib/tenant-timezone';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +55,7 @@ export async function GET(request: NextRequest) {
       drawerId?: string;
       status?: 'ACTIVE' | 'ENDED' | 'HANDED_OFF';
       cashierId?: string;
-      startedAt?: { gte: Date; lt: Date };
+      startedAt?: { gte: Date; lte: Date };
     } = { tenantId };
 
     if (drawerId) where.drawerId = drawerId;
@@ -62,11 +64,15 @@ export async function GET(request: NextRequest) {
     }
     if (cashierId) where.cashierId = cashierId;
     if (date) {
-      const startOfDay = new Date(date);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(date);
-      endOfDay.setHours(23, 59, 59, 999);
-      where.startedAt = { gte: startOfDay, lt: endOfDay };
+      // The day is the clinic's calendar day. The server runs in UTC, so
+      // setHours() would cut the day at 18:00 Mexico time.
+      const timeZone = await getTenantTimeZone(tenantId);
+      const clinicDate = parseClinicDate(date, timeZone);
+      if (!clinicDate) {
+        return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 });
+      }
+      const { start, end } = clinicDayRange(clinicDate, timeZone);
+      where.startedAt = { gte: start, lte: end };
     }
 
     const shifts = await prisma.cashShift.findMany({
