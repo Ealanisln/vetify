@@ -29,6 +29,33 @@ describe('WelcomeBanner', () => {
       searchParams = new URLSearchParams('welcome=1');
     });
 
+    // #300 follow-up: the "already shown" key was written on mount, before the
+    // banner was on screen. A page that went away right after mounting (a
+    // reload, a fast navigation) burned the key and the banner never showed.
+    it('still shows on the next load when the page went away before the banner appeared', async () => {
+      const first = render(<WelcomeBanner tenant={tenant} />);
+      first.unmount();
+
+      render(<WelcomeBanner tenant={tenant} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: /bienvenido a vetify/i })).toBeInTheDocument();
+      });
+    });
+
+    it('shows only once: not again after it has been on screen', async () => {
+      const first = render(<WelcomeBanner tenant={tenant} />);
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: /bienvenido a vetify/i })).toBeInTheDocument();
+      });
+      first.unmount();
+
+      const second = render(<WelcomeBanner tenant={tenant} />);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      expect(second.container).toBeEmptyDOMElement();
+    });
+
     it('greets the new trial with a CTA to register the first pet', async () => {
       render(<WelcomeBanner tenant={tenant} />);
 

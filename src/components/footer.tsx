@@ -53,11 +53,6 @@ export function Footer() {
                   Contacto
                 </Link>
               </li>
-              <li>
-                <Link href="/blog" className="text-muted-foreground transition-colors hover:text-foreground">
-                  Blog
-                </Link>
-              </li>
             </ul>
           </div>
 

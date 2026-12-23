@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useId, useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
@@ -18,6 +18,12 @@ import { PrescriptionProductInput, type InventoryProductOption } from './Prescri
 
 interface NewMedicalHistoryFormProps {
   tenantId: string;
+  /**
+   * Name of the staff record the consultation will be saved under (the
+   * signed-in user's own). null: the account has no staff record in the
+   * clinic. Omitted: nothing is shown.
+   */
+  attendingStaffName?: string | null;
 }
 
 interface Pet {
@@ -52,8 +58,9 @@ interface MedicalHistoryFormData {
   }>;
 }
 
-export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
+export function NewMedicalHistoryForm({ attendingStaffName }: NewMedicalHistoryFormProps) {
   const router = useRouter();
+  const formId = useId();
   const [pets, setPets] = useState<Pet[]>([]);
   const [selectedPet, setSelectedPet] = useState<Pet | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -229,6 +236,7 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                 <input
                   type="text"
                   placeholder="Buscar mascota por nombre o cliente..."
+                  aria-label="Buscar mascota por nombre o cliente"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-md focus:ring-blue-500 focus:border-blue-500"
@@ -248,7 +256,7 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                       key={pet.id}
                       type="button"
                       onClick={() => selectPet(pet)}
-                      className="w-full p-3 text-left hover:bg-gray-50 dark:hover:bg-gray-700 border-b border-gray-100 dark:border-gray-800 last:border-b-0"
+                      className="w-full p-3 text-left hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#75a99c] border-b border-gray-100 dark:border-gray-800 last:border-b-0"
                     >
                       <div className="flex items-center gap-3">
                         <HeartIcon className="h-4 w-4 text-red-500" />
@@ -298,11 +306,35 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                 </div>
               </div>
 
+              {attendingStaffName !== undefined && (
+                <div
+                  className="rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2"
+                  data-testid="attending-staff"
+                >
+                  {attendingStaffName ? (
+                    <>
+                      <p className="text-sm text-gray-900 dark:text-gray-100">
+                        Atendido por: <span className="font-medium">{attendingStaffName}</span>
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        La consulta se guarda a nombre de quien tiene la sesión iniciada.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-amber-700 dark:text-amber-300">
+                      Tu cuenta no tiene un registro de personal en esta clínica, así que la consulta se guardará sin
+                      responsable.
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
+                <label htmlFor={`${formId}-motivo-de-consulta`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
                   Motivo de Consulta *
                 </label>
                 <input
+                  id={`${formId}-motivo-de-consulta`}
                   type="text"
                   required
                   placeholder="Ej: Control rutinario, vacunación, consulta por síntomas..."
@@ -313,10 +345,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
+                <label htmlFor={`${formId}-diagnostico`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
                   Diagnóstico
                 </label>
                 <input
+                  id={`${formId}-diagnostico`}
                   type="text"
                   placeholder="Diagnóstico médico..."
                   value={formData.diagnosis}
@@ -326,10 +359,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
+                <label htmlFor={`${formId}-tratamiento`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
                   Tratamiento
                 </label>
                 <textarea
+                  id={`${formId}-tratamiento`}
                   rows={3}
                   placeholder="Descripción del tratamiento aplicado o recomendado..."
                   value={formData.treatment}
@@ -339,10 +373,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
+                <label htmlFor={`${formId}-notas-adicionales`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
                   Notas Adicionales
                 </label>
                 <textarea
+                  id={`${formId}-notas-adicionales`}
                   rows={3}
                   placeholder="Observaciones, recomendaciones, próximas citas..."
                   value={formData.notes}
@@ -387,6 +422,7 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                           variant="outline"
                           size="sm"
                           onClick={() => removePrescription(index)}
+                          aria-label={`Quitar medicamento ${index + 1}`}
                         >
                           <XMarkIcon className="h-4 w-4" />
                         </Button>
@@ -394,10 +430,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                       
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
+                          <label htmlFor={`${formId}-nombre-del-medicamento-${index}`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
                             Nombre del Medicamento
                           </label>
                           <PrescriptionProductInput
+                            id={`${formId}-nombre-del-medicamento-${index}`}
                             value={prescription.productName}
                             productId={prescription.productId}
                             onChange={(name) => setPrescriptionName(index, name)}
@@ -405,10 +442,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
+                          <label htmlFor={`${formId}-cantidad-${index}`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
                             Cantidad
                           </label>
                           <input
+                            id={`${formId}-cantidad-${index}`}
                             type="number"
                             min="1"
                             value={prescription.quantity}
@@ -417,10 +455,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
+                          <label htmlFor={`${formId}-dosis-${index}`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
                             Dosis
                           </label>
                           <input
+                            id={`${formId}-dosis-${index}`}
                             type="text"
                             placeholder="Ej: 1 tableta, 5ml"
                             value={prescription.dosage}
@@ -429,10 +468,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
+                          <label htmlFor={`${formId}-frecuencia-${index}`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
                             Frecuencia
                           </label>
                           <input
+                            id={`${formId}-frecuencia-${index}`}
                             type="text"
                             placeholder="Ej: Cada 8 horas, 2 veces al día"
                             value={prescription.frequency}
@@ -441,10 +481,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
+                          <label htmlFor={`${formId}-duracion-${index}`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
                             Duración
                           </label>
                           <input
+                            id={`${formId}-duracion-${index}`}
                             type="text"
                             placeholder="Ej: 7 días, 2 semanas"
                             value={prescription.duration}
@@ -453,10 +494,11 @@ export function NewMedicalHistoryForm({ }: NewMedicalHistoryFormProps) {
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
+                          <label htmlFor={`${formId}-instrucciones-${index}`} className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
                             Instrucciones
                           </label>
                           <input
+                            id={`${formId}-instrucciones-${index}`}
                             type="text"
                             placeholder="Ej: Con alimento, en ayunas"
                             value={prescription.instructions}

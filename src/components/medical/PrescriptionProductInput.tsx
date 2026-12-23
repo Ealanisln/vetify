@@ -10,6 +10,8 @@ export interface InventoryProductOption {
 }
 
 interface PrescriptionProductInputProps {
+  /** Id of the text input, so an external label can point at it. */
+  id?: string;
   /** Medication name shown in the input (free text or the linked product). */
   value: string;
   /** Linked inventory product, if the name came from the selector. */
@@ -27,7 +29,7 @@ const SEARCH_DELAY_MS = 250;
  * suggestion links the prescription to that product; typing keeps it as free
  * text (stored in the record notes).
  */
-export function PrescriptionProductInput({ value, productId, onChange, onSelectProduct }: PrescriptionProductInputProps) {
+export function PrescriptionProductInput({ id, value, productId, onChange, onSelectProduct }: PrescriptionProductInputProps) {
   const [options, setOptions] = useState<InventoryProductOption[]>([]);
   const query = productId ? '' : value.trim();
 
@@ -61,6 +63,7 @@ export function PrescriptionProductInput({ value, productId, onChange, onSelectP
   return (
     <div className="relative">
       <input
+        id={id}
         type="text"
         placeholder="Nombre del medicamento"
         value={value}

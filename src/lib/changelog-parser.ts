@@ -113,7 +113,7 @@ function parseCategoryItems(content: string): string[] {
     else if (line.match(/^\s+- /)) {
       // Append to current item as sub-point
       const subItem = trimmed.slice(2);
-      currentItem += ` | ${subItem}`;
+      currentItem += `${SUB_ITEM_SEPARATOR}${subItem}`;
     }
   }
 
@@ -123,6 +123,81 @@ function parseCategoryItems(content: string): string[] {
   }
 
   return items;
+}
+
+const SUB_ITEM_SEPARATOR = ' | ';
+
+/**
+ * Split an item into its text and its nested sub-items. parseChangelog joins
+ * them with " | "; the same characters inside a code span (`string | null`)
+ * belong to the text and do not start a sub-item.
+ */
+export function splitChangelogItem(item: string): { text: string; subItems: string[] } {
+  const parts: string[] = [];
+  let current = '';
+  let inCode = false;
+
+  for (let i = 0; i < item.length; i++) {
+    if (item[i] === '`') inCode = !inCode;
+
+    if (!inCode && item.startsWith(SUB_ITEM_SEPARATOR, i)) {
+      parts.push(current);
+      current = '';
+      i += SUB_ITEM_SEPARATOR.length - 1;
+    } else {
+      current += item[i];
+    }
+  }
+  parts.push(current);
+
+  return { text: parts[0], subItems: parts.slice(1) };
+}
+
+/**
+ * A run of text inside a changelog item, with the inline markdown already
+ * interpreted. The markers themselves are never part of `text`.
+ */
+export interface InlineSegment {
+  text: string;
+  bold?: boolean;
+  code?: boolean;
+  href?: string;
+}
+
+// Leftmost match wins, so asterisks inside a code span are never read as bold.
+// Links only match http(s) targets; anything else stays as plain text.
+// No lookbehind: this runs in the browser and Safari before 16.4 cannot parse it.
+const INLINE_PATTERN =
+  /`([^`]+)`|\*\*(\S(?:.*?\S)?)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+
+/**
+ * Split a changelog item into segments for **bold**, `code` and [links](url).
+ * Unbalanced markers are left as written.
+ */
+export function parseInlineMarkdown(text: string, inherited: { bold?: boolean } = {}): InlineSegment[] {
+  const segments: InlineSegment[] = [];
+  const plain = (value: string) => {
+    if (value) segments.push({ text: value, ...inherited });
+  };
+
+  let lastIndex = 0;
+  for (const match of text.matchAll(INLINE_PATTERN)) {
+    const [whole, code, bold, linkText, href] = match;
+    plain(text.slice(lastIndex, match.index));
+
+    if (code !== undefined) {
+      segments.push({ text: code, ...inherited, code: true });
+    } else if (bold !== undefined) {
+      segments.push(...parseInlineMarkdown(bold, { ...inherited, bold: true }));
+    } else {
+      segments.push({ text: linkText, ...inherited, href });
+    }
+
+    lastIndex = match.index + whole.length;
+  }
+  plain(text.slice(lastIndex));
+
+  return segments;
 }
 
 /**
@@ -164,7 +239,43 @@ y este proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
-## [1.16.0] - 2026-12-21
+## [1.17.0] - 2026-12-22
+
+### Agregado
+- **Entradas y salidas de efectivo.** En Caja se puede registrar una entrada o una salida de efectivo con monto y motivo, y el cierre las toma en cuenta. No se puede retirar más de lo que hay en la caja.
+- **Forma de pago en Punto de Venta.** Al cobrar se elige efectivo, tarjeta de crédito, tarjeta de débito o transferencia.
+- **Compras en la ficha del cliente.** La ficha muestra las últimas compras del cliente y permite reimprimir el ticket.
+- **Acceso a Reportes por Ubicación.** Las clínicas con más de una ubicación tienen el enlace desde Reportes.
+
+### Cambiado
+- **Cierre de caja.** Al capturar el conteo se ve el faltante o el sobrante, se pide confirmación cuando hay diferencia y el resumen del cierre queda a la vista.
+- **Una caja abierta por ubicación.** Para abrir otra caja en la misma ubicación hay que cerrar la anterior, así cada cierre cuenta solo su propio efectivo. La página de precios y el menú del panel ahora dicen "Una caja por sucursal" en el plan Profesional.
+- **Aviso de caja cerrada.** Punto de Venta avisa desde el inicio que la caja está cerrada y ofrece abrirla.
+- **Medición de anuncios solo en páginas públicas.** El panel y las páginas públicas de las clínicas ya no cargan el píxel de Meta.
+- **Calendario en español.** El calendario de Citas empieza en lunes y sus textos están en español.
+- **"Personal" en el menú.** La sección se llama igual en el menú y en la pantalla.
+
+### Corregido
+- **Ventas en efectivo por la tarde.** Una caja abierta acepta ventas hasta que se cierra. Antes podían rechazarse después de las 18:00, y los ingresos del día se reiniciaban a esa hora.
+- **Existencias.** Ya no se puede vender más de lo que hay; el inventario no queda en negativo.
+- **Conciliación de caja y turnos.** Cada venta en efectivo queda ligada a su caja y a su turno, y cada cierre suma solo sus propios movimientos.
+- **Reportes.** Reportes por Ubicación vuelve a cargar y "Exportar Ingresos" descarga el archivo.
+- **Fechas un día antes.** La confirmación de la reserva pública y el vencimiento de inventario muestran el día que se capturó.
+- **Inventario.** Se corrigieron los totales de Movimientos, las unidades vendidas en Rotación y la pestaña Vencimientos; el formulario de edición incluye la unidad de medida y los ajustes registran quién los hizo.
+- **Clientes y citas.** Un cliente sin mascotas ya no deja sin salida al crear su cita, y el botón "Reintentar mascotas" solo aparece cuando falló el alta de una mascota.
+- **Contadores.** "Citas Programadas", "Total Consultas" y los horarios ocupados coinciden con lo que muestran sus listas.
+- **Suscripción vencida.** Una suscripción pagada que venció ya no muestra el aviso de periodo de prueba ni la etiqueta "Plan Gratuito".
+- **Página de precios.** Los planes Básico y Profesional muestran su lista de funciones.
+- **Página de actualizaciones.** Las negritas, el código y los enlaces se muestran con formato.
+- **Textos del panel.** Acentos, "Suscripción", singulares ("1 mascota") y títulos de cada sección.
+- **Avisos flotantes.** El aviso de instalar la aplicación ya no aparece sobre los formularios y el botón de reportar error no tapa el botón de guardar.
+- **Accesibilidad.** Los campos de los formularios tienen su etiqueta asociada y los resultados de búsqueda de Punto de Venta se pueden usar con el teclado.
+- **Páginas públicas.** Se quitó el enlace al blog, se corrigieron títulos y el mapa del sitio, y una visita sin sesión ya no deja errores en la consola.
+
+### Seguridad
+- **Validaciones en el servidor.** Ventas, consultas y movimientos de caja verifican en el servidor que los datos correspondan a la clínica y al permiso de quien los registra.
+
+## [1.16.0] - 2026-12-22
 
 ### Agregado
 - **Aviso de solicitudes de reserva.** Cuando alguien pide una cita desde la página pública, el dueño y los administradores de la clínica reciben un correo con los datos. El inicio muestra las solicitudes pendientes, y se pueden marcar como atendidas o descartar.

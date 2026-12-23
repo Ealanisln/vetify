@@ -2,12 +2,24 @@ import type { MetadataRoute } from 'next';
 import { getBaseUrl } from '@/lib/seo/config';
 import { SUPPORTED_LANGUAGES } from '@/lib/seo/language';
 import { prisma } from '@/lib/prisma';
+import { PRODUCTION_APP_URL } from '@/lib/app-url';
 import * as Sentry from '@sentry/nextjs';
 
 
 // Force dynamic rendering to prevent build-time database access
 // Sitemap will be generated on-demand at runtime
 export const dynamic = 'force-dynamic';
+
+const PRODUCTION_APEX_URL = 'https://vetify.pro';
+
+/**
+ * The site is served on www and the apex only redirects there. The base URL
+ * may be configured as either, and a sitemap must list the final URLs.
+ */
+function getSitemapBaseUrl(): string {
+  const baseUrl = getBaseUrl().trim().replace(/\/+$/, '');
+  return baseUrl === PRODUCTION_APEX_URL ? PRODUCTION_APP_URL : baseUrl;
+}
 
 /**
  * Generate sitemap.xml with static and dynamic routes
@@ -16,7 +28,7 @@ export const dynamic = 'force-dynamic';
  * Next.js will automatically serve this at /sitemap.xml
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = getBaseUrl();
+  const baseUrl = getSitemapBaseUrl();
   const currentDate = new Date();
   const defaultLanguage = 'es'; // Current default language
 
@@ -41,6 +53,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       path: '/contacto',
       priority: 0.7,
       changeFrequency: 'monthly' as const,
+    },
+    {
+      path: '/acerca',
+      priority: 0.6,
+      changeFrequency: 'monthly' as const,
+    },
+    {
+      path: '/actualizaciones',
+      priority: 0.5,
+      changeFrequency: 'weekly' as const,
+    },
+    {
+      path: '/privacidad',
+      priority: 0.3,
+      changeFrequency: 'yearly' as const,
     },
   ];
 

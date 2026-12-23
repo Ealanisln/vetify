@@ -28,7 +28,7 @@ const plans = [
       "8 usuarios veterinarios",
       "Todo del plan Básico",
       "Gestión multi-sucursal",
-      "Múltiples cajas por sucursal",
+      "Una caja por sucursal",
       "Control de inventario avanzado",
     ],
     popular: true,

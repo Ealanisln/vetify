@@ -6,6 +6,7 @@ import {
   getInventoryStats,
   getLowStockItems
 } from '../../../lib/inventory';
+import { getExpiringItems } from '../../../lib/inventory-expiration';
 import { InventoryFormData } from '@/types';
 import { parsePagination } from '../../../lib/security/validation-schemas';
 import { requirePermission } from '@/lib/auth';
@@ -46,6 +47,12 @@ export async function GET(request: Request) {
       return NextResponse.json(items);
     }
 
+    // Productos próximos a vencer (misma ventana que la tarjeta de estadísticas)
+    if (action === 'expiring') {
+      const items = await getExpiringItems(userWithTenant.tenant.id);
+      return NextResponse.json(items);
+    }
+
     // SECURITY FIX: Use validated pagination with enforced limits
     const { page, limit } = parsePagination(searchParams);
     const category = searchParams.get('category') || undefined;
@@ -74,7 +81,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     // Check permission - only MANAGER and ADMINISTRATOR can create inventory items
-    const { tenant } = await requirePermission('inventory', 'write');
+    const { tenant, staff } = await requirePermission('inventory', 'write');
 
     const itemData: InventoryFormData = await request.json();
 
@@ -104,7 +111,9 @@ export async function POST(request: Request) {
     // Crear el producto
     const item = await createInventoryItem(
       tenant.id,
-      sanitizedData
+      sanitizedData,
+      // Recorded on the initial stock movement ("Responsable")
+      staff?.id
     );
 
     return NextResponse.json(item, { status: 201 });

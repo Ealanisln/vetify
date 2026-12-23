@@ -52,6 +52,36 @@ describe('NewMedicalHistoryForm', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Firulais/ }));
   }
 
+  // #299: the record was saved under a staff member the form never showed
+  describe('who the consultation is saved under', () => {
+    it('shows the staff member of the signed-in user before saving', async () => {
+      render(<NewMedicalHistoryForm tenantId="tenant-1" attendingStaffName="Ana Ruiz" />);
+      await selectPet();
+
+      expect(screen.getByTestId('attending-staff')).toHaveTextContent('Atendido por: Ana Ruiz');
+    });
+
+    it('warns when the account has no staff record in the clinic', async () => {
+      render(<NewMedicalHistoryForm tenantId="tenant-1" attendingStaffName={null} />);
+      await selectPet();
+
+      expect(screen.getByTestId('attending-staff')).toHaveTextContent(
+        'Tu cuenta no tiene un registro de personal en esta clínica'
+      );
+    });
+
+    it('never sends a staff id: the server decides it from the session', async () => {
+      render(<NewMedicalHistoryForm tenantId="tenant-1" attendingStaffName="Ana Ruiz" />);
+      await selectPet();
+      fireEvent.change(screen.getByPlaceholderText(/Ej: Control rutinario/), { target: { value: 'Control' } });
+      fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+
+      await waitFor(() => expect(push).toHaveBeenCalled());
+      const post = mockFetch.mock.calls.find(([url]) => url === '/api/medical-history')!;
+      expect(JSON.parse(String(post[1]!.body))).not.toHaveProperty('staffId');
+    });
+  });
+
   it('lists the pets returned by /api/pets and searches with the typed text', async () => {
     render(<NewMedicalHistoryForm tenantId="tenant-1" />);
 

@@ -5,6 +5,7 @@ import { parsePagination } from '@/lib/security/validation-schemas';
 import { checkFeatureAccess } from '@/app/actions/subscription';
 import { findUserById } from '@/lib/db/queries/users';
 import { staffAccessDeniedResponse } from '@/lib/staff-access';
+import { sumMovementMagnitudes } from '@/lib/inventory-movements';
 
 interface RotationMetrics {
   itemId: string;
@@ -104,7 +105,11 @@ export async function GET(request: Request): Promise<NextResponse<RotationAnalyt
     // Calculate rotation metrics for each item
     const rotationMetrics: RotationMetrics[] = items.map(item => {
       const currentStock = Number(item.quantity);
-      const totalSold = item.movements.reduce((sum, m) => sum + Number(m.quantity), 0);
+      // The query loads every kind of output (sales, transfers, expiry) for
+      // the last movement date. Only sales count as sold. They are stored as
+      // negative quantities, so units sold is their magnitude.
+      const sales = item.movements.filter(m => m.type === 'SALE_OUT');
+      const totalSold = sumMovementMagnitudes(sales);
 
       // Calculate average daily sales
       const avgDailySales = totalSold / daysBack;
@@ -120,10 +125,12 @@ export async function GET(request: Request): Promise<NextResponse<RotationAnalyt
         ? Math.round(currentStock / avgDailySales)
         : currentStock > 0 ? 999 : 0;
 
-      // Last movement date
+      // Last output of any kind, and days since the last sale (movements come
+      // newest first)
       const lastMovement = item.movements[0]?.date || null;
-      const daysSinceLastSale = lastMovement
-        ? Math.floor((now.getTime() - new Date(lastMovement).getTime()) / (24 * 60 * 60 * 1000))
+      const lastSale = sales[0]?.date || null;
+      const daysSinceLastSale = lastSale
+        ? Math.floor((now.getTime() - new Date(lastSale).getTime()) / (24 * 60 * 60 * 1000))
         : null;
 
       // ABC Classification based on movement velocity

@@ -292,7 +292,7 @@ test.describe('Subscription Upgrade Flows', () => {
       await expect(planProfesional.locator('ul')).toBeVisible();
 
       // Should highlight key differentiators
-      await expect(planProfesional).toContainText(/múltiples cajas/i);
+      await expect(planProfesional).toContainText(/una caja por sucursal/i);
       await expect(planProfesional).toContainText(/inventario avanzado/i);
       await expect(planProfesional).toContainText(/reportes avanzados/i);
     });

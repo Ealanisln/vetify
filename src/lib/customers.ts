@@ -193,7 +193,19 @@ export async function getCustomersByTenant(
 // Alias for getCustomersByTenant
 export const getCustomers = getCustomersByTenant;
 
-export async function getCustomerById(customerId: string, tenantId: string) {
+/** Fields of a purchase the customer file shows; nothing else leaves the server. */
+const CUSTOMER_RECENT_SALES = {
+  select: { id: true, saleNumber: true, total: true, createdAt: true, status: true },
+  orderBy: { createdAt: 'desc' },
+  take: 5
+} satisfies Prisma.Customer$salesArgs;
+
+export async function getCustomerById(
+  customerId: string,
+  tenantId: string,
+  // Purchases are sales data: the caller includes them only for a role with sales:read
+  { includeSales = false }: { includeSales?: boolean } = {}
+) {
   const customer = await prisma.customer.findFirst({
     where: { id: customerId, tenantId },
     include: {
@@ -217,10 +229,7 @@ export async function getCustomerById(customerId: string, tenantId: string) {
         orderBy: { dateTime: 'desc' },
         take: 10
       },
-      sales: {
-        orderBy: { createdAt: 'desc' },
-        take: 10
-      }
+      ...(includeSales && { sales: CUSTOMER_RECENT_SALES })
     }
   });
 

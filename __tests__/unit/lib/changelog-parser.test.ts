@@ -5,6 +5,8 @@ import {
   parseChangelog,
   formatDateSpanish,
   getChangelogContent,
+  parseInlineMarkdown,
+  splitChangelogItem,
 } from '@/lib/changelog-parser';
 
 describe('changelog-parser', () => {
@@ -293,5 +295,99 @@ Just some text without any version headers.
       // Should start with the header
       expect(content.startsWith('# Registro de Cambios')).toBe(true);
     });
+  });
+});
+
+// Refs #326: /actualizaciones printed the markdown markers of each entry
+// ("**Cambio de plan.** El plan actual...") instead of formatting them.
+describe('parseInlineMarkdown', () => {
+  it('returns plain text untouched', () => {
+    expect(parseInlineMarkdown('Bug fix one')).toEqual([{ text: 'Bug fix one' }]);
+  });
+
+  it('turns **text** into a bold segment without the asterisks', () => {
+    expect(parseInlineMarkdown('**Cambio de plan.** El plan actual se cancela.')).toEqual([
+      { text: 'Cambio de plan.', bold: true },
+      { text: ' El plan actual se cancela.' },
+    ]);
+  });
+
+  it('turns `text` into a code segment without the backticks', () => {
+    expect(parseInlineMarkdown('Nueva página `/acerca` con información')).toEqual([
+      { text: 'Nueva página ' },
+      { text: '/acerca', code: true },
+      { text: ' con información' },
+    ]);
+  });
+
+  it('keeps code inside bold', () => {
+    expect(parseInlineMarkdown('**`/precios` en la moneda del visitante:** anónimo')).toEqual([
+      { text: '/precios', bold: true, code: true },
+      { text: ' en la moneda del visitante:', bold: true },
+      { text: ' anónimo' },
+    ]);
+  });
+
+  it('does not read asterisks inside code as bold', () => {
+    expect(parseInlineMarkdown('Rutas `/api/a/**` y `/api/b/**` listas')).toEqual([
+      { text: 'Rutas ' },
+      { text: '/api/a/**', code: true },
+      { text: ' y ' },
+      { text: '/api/b/**', code: true },
+      { text: ' listas' },
+    ]);
+  });
+
+  it('turns [text](url) into a link segment', () => {
+    expect(parseInlineMarkdown('Migración ([#193](https://github.com/Ealanisln/vetify/pull/193))')).toEqual([
+      { text: 'Migración (' },
+      { text: '#193', href: 'https://github.com/Ealanisln/vetify/pull/193' },
+      { text: ')' },
+    ]);
+  });
+
+  it('leaves a link that is not http(s) as plain text', () => {
+    expect(parseInlineMarkdown('[x](javascript:alert(1))')).toEqual([{ text: '[x](javascript:alert(1))' }]);
+  });
+
+  it('leaves unbalanced markers as they are', () => {
+    expect(parseInlineMarkdown('Usa ** con cuidado')).toEqual([{ text: 'Usa ** con cuidado' }]);
+  });
+
+  it('leaves no bold or code markers in any entry of the real changelog', () => {
+    const entries = parseChangelog(getChangelogContent());
+    const items = entries.flatMap((entry) => Object.values(entry.categories).flat());
+    expect(items.length).toBeGreaterThan(50);
+
+    const leftovers = items
+      .flatMap((item) => {
+        const { text, subItems } = splitChangelogItem(item);
+        return [text, ...subItems];
+      })
+      .filter((part) =>
+        parseInlineMarkdown(part).some(
+          (segment) => !segment.code && (segment.text.includes('**') || segment.text.includes('`'))
+        )
+      );
+
+    expect(leftovers).toEqual([]);
+  });
+});
+
+describe('splitChangelogItem', () => {
+  it('returns an item without sub-items as is', () => {
+    expect(splitChangelogItem('Bug fix one')).toEqual({ text: 'Bug fix one', subItems: [] });
+  });
+
+  it('separates the nested sub-items that parseChangelog joined', () => {
+    expect(splitChangelogItem('**Sistema de Referidos** | Programa completo | Panel en `/admin/referrals`')).toEqual({
+      text: '**Sistema de Referidos**',
+      subItems: ['Programa completo', 'Panel en `/admin/referrals`'],
+    });
+  });
+
+  it('does not split on a pipe inside a code span', () => {
+    const item = 'el schema solo aceptaba `string | undefined`, devolviendo 400';
+    expect(splitChangelogItem(item)).toEqual({ text: item, subItems: [] });
   });
 });

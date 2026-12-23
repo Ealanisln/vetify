@@ -36,7 +36,10 @@ export interface AvailabilityData {
   availableSlots: AvailableSlot[];
   totalSlots: number;
   availableCount: number;
+  /** Slots taken by an appointment; does not include the ones in pastCount */
   occupiedCount: number;
+  /** Slots of today that already went by */
+  pastCount?: number;
   businessHours: {
     start: number;
     end: number;

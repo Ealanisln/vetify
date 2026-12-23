@@ -302,7 +302,11 @@ function AppointmentsPageContent({
                       <p className="text-xs text-gray-500 dark:text-gray-400">{customer.phone}</p>
                     )}
                   </div>
-                  <Badge variant="secondary">{pets.filter(p => p.customerId === customer.id).length} mascotas</Badge>
+                  <Badge variant="secondary">
+                    {pets.filter(p => p.customerId === customer.id).length === 1
+                      ? '1 mascota'
+                      : `${pets.filter(p => p.customerId === customer.id).length} mascotas`}
+                  </Badge>
                 </div>
               ))}
               {customers.length > 5 && (

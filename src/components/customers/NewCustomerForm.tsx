@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useId, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '../ui/button';
@@ -60,6 +60,7 @@ interface CustomerFormData {
 
 export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
   const router = useRouter();
+  const formId = useId();
   const [isLoading, setIsLoading] = useState(false);
   const isSubmittingRef = useRef(false); // Prevent double submit
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
@@ -258,12 +259,21 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
     }
   };
 
+  // The retry wording only makes sense while a pet is still waiting to be
+  // saved: a customer created without pets has nothing left to retry
+  const customerSaved = !!createdCustomerId;
+  const hasFailedPets = customerSaved && failedPets.length > 0;
+
   const handleCreateAppointment = () => {
     const params = new URLSearchParams({ customerId: createdCustomerId || '' });
     if (createdPets.length > 0) {
       params.append('petId', createdPets[0].id);
     }
     router.push(`/dashboard/appointments/new?${params.toString()}`);
+  };
+
+  const handleRegisterPet = () => {
+    router.push(`/dashboard/pets/new?customerId=${createdCustomerId || ''}`);
   };
 
   const handleViewCustomers = () => {
@@ -273,7 +283,7 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6 md:space-y-8">
       {/* Failed pets after the customer was saved */}
-      {createdCustomerId && failedPets.length > 0 && (
+      {hasFailedPets && (
         <div
           role="alert"
           data-testid="pets-failed-panel"
@@ -323,10 +333,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
         
         <div className="grid grid-cols-1 gap-4 md:gap-6 sm:grid-cols-2">
           <div>
-            <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+            <label htmlFor={`${formId}-nombre-completo`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
               Nombre Completo *
             </label>
             <input
+              id={`${formId}-nombre-completo`}
               type="text"
               required
               value={formData.name}
@@ -338,10 +349,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
           </div>
 
           <div>
-            <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+            <label htmlFor={`${formId}-email`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
               Email
             </label>
             <input
+              id={`${formId}-email`}
               type="email"
               value={formData.email}
               onChange={(e) => updateCustomer({ email: e.target.value })}
@@ -352,10 +364,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
           </div>
 
           <div>
-            <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+            <label htmlFor={`${formId}-telefono`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
               Teléfono
             </label>
             <input
+              id={`${formId}-telefono`}
               type="tel"
               value={formData.phone}
               onChange={(e) => updateCustomer({ phone: e.target.value })}
@@ -366,10 +379,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
           </div>
 
           <div>
-            <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+            <label htmlFor={`${formId}-metodo-de-contacto-preferido`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
               Método de Contacto Preferido
             </label>
             <select
+              id={`${formId}-metodo-de-contacto-preferido`}
               value={formData.preferredContactMethod}
               onChange={(e) => updateCustomer({ preferredContactMethod: e.target.value })}
               className="form-input mt-1"
@@ -381,10 +395,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
           </div>
 
           <div className="sm:col-span-2">
-            <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+            <label htmlFor={`${formId}-direccion`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
               Dirección
             </label>
             <input
+              id={`${formId}-direccion`}
               type="text"
               value={formData.address}
               onChange={(e) => updateCustomer({ address: e.target.value })}
@@ -401,10 +416,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
           </div>
 
           <div className="sm:col-span-2">
-            <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+            <label htmlFor={`${formId}-notas`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
               Notas
             </label>
             <textarea
+              id={`${formId}-notas`}
               rows={3}
               value={formData.notes}
               onChange={(e) => updateCustomer({ notes: e.target.value })}
@@ -453,6 +469,7 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                     variant="ghost"
                     size="sm"
                     className="text-red-600 hover:text-red-700"
+                    aria-label={`Quitar mascota #${index + 1}`}
                   >
                     <TrashIcon className="h-4 w-4" />
                   </Button>
@@ -460,10 +477,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
-                    <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+                    <label htmlFor={`${formId}-nombre-${index}`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
                       Nombre *
                     </label>
                     <input
+                      id={`${formId}-nombre-${index}`}
                       type="text"
                       required
                       value={pet.name}
@@ -473,10 +491,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                   </div>
 
                   <div>
-                    <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+                    <label htmlFor={`${formId}-especie-${index}`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
                       Especie *
                     </label>
                     <select
+                      id={`${formId}-especie-${index}`}
                       required
                       value={pet.species}
                       onChange={(e) => updatePet(index, { species: e.target.value })}
@@ -492,10 +511,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                   </div>
 
                   <div>
-                    <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+                    <label htmlFor={`${formId}-raza-${index}`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
                       Raza *
                     </label>
                     <input
+                      id={`${formId}-raza-${index}`}
                       type="text"
                       required
                       value={pet.breed}
@@ -505,10 +525,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                   </div>
 
                   <div>
-                    <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+                    <label htmlFor={`${formId}-fecha-de-nacimiento-${index}`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
                       Fecha de Nacimiento *
                     </label>
                     <input
+                      id={`${formId}-fecha-de-nacimiento-${index}`}
                       type="date"
                       required
                       max={maxBirthDate}
@@ -523,10 +544,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                   </div>
 
                   <div>
-                    <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+                    <label htmlFor={`${formId}-genero-${index}`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
                       Género *
                     </label>
                     <select
+                      id={`${formId}-genero-${index}`}
                       required
                       value={pet.gender}
                       onChange={(e) => updatePet(index, { gender: e.target.value })}
@@ -538,11 +560,12 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                   </div>
 
                   <div>
-                    <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+                    <label htmlFor={`${formId}-peso-${index}`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
                       Peso
                     </label>
                     <div className="flex mt-1">
                       <input
+                        id={`${formId}-peso-${index}`}
                         type="number"
                         step="0.01"
                         min="0.01"
@@ -551,6 +574,7 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                         className="form-input rounded-r-none border-r-0"
                       />
                       <select
+                        aria-label="Unidad de peso"
                         value={pet.weightUnit}
                         onChange={(e) => updatePet(index, { weightUnit: e.target.value })}
                         className="form-input rounded-l-none border-l-0 w-20"
@@ -565,10 +589,11 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                   </div>
 
                   <div className="sm:col-span-2 lg:col-span-1">
-                    <label className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+                    <label htmlFor={`${formId}-microchip-${index}`} className={`block text-sm font-medium ${getThemeClasses('text.secondary')}`}>
                       Microchip
                     </label>
                     <input
+                      id={`${formId}-microchip-${index}`}
                       type="text"
                       value={pet.microchipNumber}
                       onChange={(e) => updatePet(index, { microchipNumber: e.target.value })}
@@ -578,12 +603,13 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
 
                   <div className="flex items-center">
                     <input
+                      id={`${formId}-esterilizado-${index}`}
                       type="checkbox"
                       checked={pet.isNeutered}
                       onChange={(e) => updatePet(index, { isNeutered: e.target.checked })}
                       className="h-4 w-4 text-[#75a99c] border-gray-300 rounded focus:ring-[#75a99c]"
                     />
-                    <label className={`ml-2 text-sm font-medium ${getThemeClasses('text.secondary')}`}>
+                    <label htmlFor={`${formId}-esterilizado-${index}`} className={`ml-2 text-sm font-medium ${getThemeClasses('text.secondary')}`}>
                       Esterilizado/Castrado
                     </label>
                   </div>
@@ -608,11 +634,17 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
         </Button>
         <Button
           type="submit"
-          disabled={isLoading}
+          disabled={isLoading || (customerSaved && !hasFailedPets)}
           className="order-1 sm:order-2"
           data-testid="submit-customer-button"
         >
-          {isLoading ? 'Guardando...' : createdCustomerId ? 'Reintentar mascotas' : 'Crear Cliente'}
+          {isLoading
+            ? 'Guardando...'
+            : hasFailedPets
+              ? 'Reintentar mascotas'
+              : customerSaved
+                ? 'Cliente creado'
+                : 'Crear Cliente'}
         </Button>
       </div>
 
@@ -623,6 +655,8 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
             <div className="flex items-center justify-between p-6 border-b border-border">
               <h2 className="text-xl font-semibold text-foreground">¡Cliente creado exitosamente!</h2>
               <button
+                type="button"
+                aria-label="Cerrar"
                 onClick={handleViewCustomers}
                 className="text-muted-foreground hover:text-foreground transition-colors"
               >
@@ -657,14 +691,31 @@ export function NewCustomerForm({ tenantId }: NewCustomerFormProps) {
                 </p>
                 
                 <div className="grid grid-cols-1 gap-3">
-                  <Button
-                    onClick={handleCreateAppointment}
-                    className="w-full flex items-center justify-center gap-2"
-                    size="lg"
-                  >
-                    <CalendarIcon className="h-5 w-5" />
-                    Crear Cita para {createdPets.length > 0 ? createdPets[0].name : 'este cliente'}
-                  </Button>
+                  {createdPets.length > 0 ? (
+                    <Button
+                      onClick={handleCreateAppointment}
+                      className="w-full flex items-center justify-center gap-2"
+                      size="lg"
+                    >
+                      <CalendarIcon className="h-5 w-5" />
+                      Crear Cita para {createdPets[0].name}
+                    </Button>
+                  ) : (
+                    <>
+                      {/* An appointment needs a pet, so the shortcut goes there first */}
+                      <p className="text-sm text-center text-muted-foreground">
+                        Para agendar una cita primero registra una mascota de este cliente.
+                      </p>
+                      <Button
+                        onClick={handleRegisterPet}
+                        className="w-full flex items-center justify-center gap-2"
+                        size="lg"
+                      >
+                        <PlusIcon className="h-5 w-5" />
+                        Registrar una mascota
+                      </Button>
+                    </>
+                  )}
                   
                   <Button
                     onClick={handleViewCustomers}

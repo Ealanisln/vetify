@@ -9,14 +9,45 @@ jest.mock('next/navigation', () => ({
 
 // Mock the Nav component
 jest.mock('@/components/navbar/Nav', () => {
-  return function MockNav() {
-    return <nav data-testid="nav">Navigation</nav>;
+  return function MockNav({ hasSession }: { hasSession?: boolean }) {
+    return (
+      <nav data-testid="nav" data-has-session={String(hasSession)}>
+        Navigation
+      </nav>
+    );
   };
 });
 
 describe('ConditionalLayout', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  // Refs #327
+  describe('Session hint', () => {
+    it('tells Nav when the visitor has no session', () => {
+      mockPathname.mockReturnValue('/precios');
+
+      render(
+        <ConditionalLayout hasSession={false}>
+          <div>Content</div>
+        </ConditionalLayout>
+      );
+
+      expect(screen.getByTestId('nav')).toHaveAttribute('data-has-session', 'false');
+    });
+
+    it('assumes a session may exist when no hint is given', () => {
+      mockPathname.mockReturnValue('/precios');
+
+      render(
+        <ConditionalLayout>
+          <div>Content</div>
+        </ConditionalLayout>
+      );
+
+      expect(screen.getByTestId('nav')).toHaveAttribute('data-has-session', 'true');
+    });
   });
 
   describe('Navigation Visibility', () => {

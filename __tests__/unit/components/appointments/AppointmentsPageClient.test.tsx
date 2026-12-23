@@ -476,4 +476,31 @@ describe('AppointmentsPageClient', () => {
       expect(hoursFetch).toHaveBeenCalledTimes(1);
     });
   });
+
+  // Refs #306: the recent customers card printed "1 mascotas"
+  describe('Recent customers pet count', () => {
+    const renderWithPets = (count: number) => {
+      mockUseStaffPermissions.mockReturnValue(createMockPermissionsReturn('MANAGER' as TestStaffPosition, true));
+      render(
+        <AppointmentsPageClient
+          customers={mockCustomers}
+          pets={Array.from({ length: count }, (_, n) => createTestPet({ id: `pet-${n}`, customerId: 'customer-1' }))}
+          staff={mockStaffList}
+        />
+      );
+    };
+
+    it('uses the singular for a customer with one pet', () => {
+      renderWithPets(1);
+
+      expect(screen.getByText('1 mascota')).toBeInTheDocument();
+      expect(screen.queryByText('1 mascotas')).not.toBeInTheDocument();
+    });
+
+    it('keeps the plural for several pets', () => {
+      renderWithPets(2);
+
+      expect(screen.getByText('2 mascotas')).toBeInTheDocument();
+    });
+  });
 });

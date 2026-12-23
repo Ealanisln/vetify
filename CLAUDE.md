@@ -311,6 +311,7 @@ When releasing a new version:
 1. Update `version` in `package.json`
 2. Update `CHANGELOG.md` with release notes
 3. The version will be automatically reflected in the app after rebuild
+4. When the release PR merges into `main`, `.github/workflows/github-release.yml` creates the `vX.Y.Z` tag and the GitHub Release from that version's section of `CHANGELOG.md`. It fails if the section is missing
 
 #### Version Format
 Follow [Semantic Versioning](https://semver.org/):
@@ -512,7 +513,7 @@ const pets = await prisma.pet.findMany({
 
 - **React 19**: Uses latest React 19.1.0 - ensure component patterns are compatible
 - **Next.js 15**: Uses force-dynamic rendering (`export const dynamic = 'force-dynamic'`) to prevent static generation issues with Kinde Auth
-- **Symlinks**: Root config files are symlinks to `/config/` directory for Next.js compatibility
+- **Config files**: `next.config.js`, `tailwind.config.ts`, `tsconfig.json`, `jest.config.cjs` and `playwright.config.ts` live at the repo root (there is no `/config/` directory)
 - **Sentry**: Integrated but can be noisy - use `pnpm sentry:quiet` to reduce logs
 - **i18n**: UI is primarily in Spanish (pet species, staff positions, public pages). Keep user-facing text in Spanish.
 - **Landing Page**: Redesigned for small veterinary clinics with section-based components in `src/components/`

@@ -78,6 +78,14 @@ export default function NewAppointmentClient({
     return null;
   }, [customerId, customers]);
 
+  // What the banner may promise: the pet is only preselected when the URL
+  // names one of this customer's pets, and a customer may have none at all
+  const customerPets = useMemo(
+    () => (customerId ? pets.filter((pet) => pet.customerId === customerId) : []),
+    [customerId, pets]
+  );
+  const petPreselected = !!petId && customerPets.some((pet) => pet.id === petId);
+
   const handleSubmit = async (data: AppointmentFormData) => {
     try {
       await createAppointment(data);
@@ -104,7 +112,27 @@ export default function NewAppointmentClient({
         Volver al calendario
       </Link>
 
-      {customerName && (
+      {customerName && customerPets.length === 0 && (
+        <div
+          className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4"
+          data-testid="customer-without-pets-notice"
+        >
+          <h3 className="text-sm font-medium text-amber-900 dark:text-amber-100">
+            {customerName} aún no tiene mascotas registradas
+          </h3>
+          <p className="text-sm text-amber-800 dark:text-amber-200 mt-1">
+            Una cita necesita una mascota. Regístrala primero y después vuelve a agendar la cita.
+          </p>
+          <Link
+            href={`/dashboard/pets/new?customerId=${customerId}`}
+            className="inline-block mt-2 text-sm font-medium underline text-amber-900 dark:text-amber-100"
+          >
+            Registrar mascota
+          </Link>
+        </div>
+      )}
+
+      {customerName && customerPets.length > 0 && (
         <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
           <div className="flex items-start gap-3">
             <div className="flex-shrink-0">
@@ -117,7 +145,9 @@ export default function NewAppointmentClient({
                 Creando cita para {customerName}
               </h3>
               <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
-                El cliente y la mascota ya están preseleccionados. Solo completa los detalles de la cita.
+                {petPreselected
+                  ? 'El cliente y la mascota ya están preseleccionados. Solo completa los detalles de la cita.'
+                  : 'El cliente ya está preseleccionado. Elige la mascota y completa los detalles de la cita.'}
               </p>
             </div>
           </div>

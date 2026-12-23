@@ -134,3 +134,23 @@ describe('SaleDetailModal money formatting', () => {
     expect(container.textContent).toContain('1,234.50');
   });
 });
+
+describe('SaleDetailModal payment method labels (#303)', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ['BANK_TRANSFER', 'Transferencia'],
+    ['DEBIT_CARD', 'Tarjeta de débito'],
+    ['CREDIT_CARD', 'Tarjeta de crédito'],
+  ])('shows %s in Spanish instead of the raw enum value', async (paymentMethod, label) => {
+    const sale = buildSale();
+    const { container } = await renderModal(
+      buildSale({ payments: [{ ...sale.payments[0], paymentMethod }] })
+    );
+
+    expect(container.textContent).toContain(label);
+    expect(container.textContent).not.toContain(paymentMethod);
+  });
+});

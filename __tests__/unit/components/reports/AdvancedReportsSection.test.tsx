@@ -55,8 +55,6 @@ const mockReportsData = {
       { month: '2025-11', total: 28000, count: 90 },
       { month: '2025-12', total: 30000, count: 100 },
     ],
-    weeklySales: 7500,
-    yearlySales: 360000,
   },
   customers: {
     totalCustomers: 150,
@@ -267,6 +265,46 @@ describe('AdvancedReportsSection', () => {
         expect(periodLabels).toContain('Este Mes');
         expect(periodLabels).toContain('Este Año');
       });
+    });
+
+    // Issue #319: the summary read `weeklySales` and `yearlySales`, which the
+    // revenue analytics never return, so the export threw before downloading.
+    it('should take the summary totals from the week, month and year figures', async () => {
+      render(<AdvancedReportsSection reportsData={mockReportsData} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /exportar ingresos/i }));
+
+      await waitFor(() => {
+        expect(mockExportToCSV).toHaveBeenCalledTimes(1);
+      });
+
+      const rows = mockExportToCSV.mock.calls[0][0] as Array<{ date: string; total: number }>;
+      const totalOf = (label: string) => rows.find((row) => row.date === label)?.total;
+
+      expect(totalOf('Esta Semana')).toBe(7500);
+      // The current month only, not the sum of the monthly series (58000).
+      expect(totalOf('Este Mes')).toBe(30000);
+      expect(totalOf('Este Año')).toBe(360000);
+    });
+
+    it('should export even when a figure arrives without a value', async () => {
+      const incompleteData = {
+        ...mockReportsData,
+        revenue: {
+          ...mockReportsData.revenue,
+          dailySales: [{ date: '2025-12-20', total: null, count: 0 }],
+        },
+      } as unknown as typeof mockReportsData;
+      render(<AdvancedReportsSection reportsData={incompleteData} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /exportar ingresos/i }));
+
+      await waitFor(() => {
+        expect(mockExportToCSV).toHaveBeenCalledTimes(1);
+      });
+
+      const rows = mockExportToCSV.mock.calls[0][0] as Array<{ date: string; total: number }>;
+      expect(rows.find((row) => row.date === '2025-12-20')?.total).toBe(0);
     });
 
     it('should call exportToCSV with customer data when on Clientes tab', async () => {

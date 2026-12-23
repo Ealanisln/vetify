@@ -148,7 +148,7 @@ export function PetsList({
                   {' '}de <span className="font-semibold text-gray-900 dark:text-gray-100">{maxPets}</span>
                 </>
               )}{' '}
-              mascotas registradas
+              {maxPets < 0 && actualTotalPets === 1 ? 'mascota registrada' : 'mascotas registradas'}
             </>
           )}
         </p>
@@ -228,16 +228,16 @@ export function PetsList({
                         <span
                           className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium
                                      bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300"
-                          aria-label={`${pet.appointments.length} citas`}
+                          aria-label={`${pet.appointments.length} ${pet.appointments.length === 1 ? 'cita' : 'citas'}`}
                         >
-                          {pet.appointments.length} citas
+                          {pet.appointments.length} {pet.appointments.length === 1 ? 'cita' : 'citas'}
                         </span>
                         <span
                           className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium
                                      bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300"
-                          aria-label={`${pet.medicalHistories.length} consultas`}
+                          aria-label={`${pet.medicalHistories.length} ${pet.medicalHistories.length === 1 ? 'consulta' : 'consultas'}`}
                         >
-                          {pet.medicalHistories.length} consultas
+                          {pet.medicalHistories.length} {pet.medicalHistories.length === 1 ? 'consulta' : 'consultas'}
                         </span>
                       </div>
                     </div>

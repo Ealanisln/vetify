@@ -8,9 +8,12 @@ import {
   ReceiptRefundIcon,
   CreditCardIcon
 } from '@heroicons/react/24/outline';
+import { useFormatMoney } from '@/components/providers/CurrencyProvider';
 
 interface CashStatsProps {
   tenantId: string;
+  /** Changes when a drawer is opened, closed or gets a movement: fetch again now */
+  refreshKey?: number;
 }
 
 interface DayStats {
@@ -22,7 +25,8 @@ interface DayStats {
   isDrawerOpen: boolean;
 }
 
-export function CashStats({ tenantId }: CashStatsProps) {
+export function CashStats({ tenantId, refreshKey = 0 }: CashStatsProps) {
+  const formatMoney = useFormatMoney();
   const [stats, setStats] = useState<DayStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +37,6 @@ export function CashStats({ tenantId }: CashStatsProps) {
       const response = await fetch(`/api/caja/stats?tenantId=${tenantId}`);
       if (response.ok) {
         const data = await response.json();
-        console.log('Cash stats data:', data); // Debug log
         setStats(data);
       } else {
         throw new Error('Error al obtener estadísticas');
@@ -50,7 +53,8 @@ export function CashStats({ tenantId }: CashStatsProps) {
     fetchStats();
     const interval = setInterval(fetchStats, 30000); // Actualizar cada 30 segundos
     return () => clearInterval(interval);
-  }, [fetchStats]);
+    // refreshKey: abrir, cerrar o mover efectivo actualiza las tarjetas al momento
+  }, [fetchStats, refreshKey]);
 
   if (loading) {
     return (
@@ -88,12 +92,9 @@ export function CashStats({ tenantId }: CashStatsProps) {
   // Función helper para formatear números de manera segura
   const formatCurrency = (value: number | undefined | null): string => {
     if (value === undefined || value === null || isNaN(value)) {
-      return '$0';
+      return formatMoney(0);
     }
-    return `$${value.toLocaleString('es-MX', { 
-      minimumFractionDigits: 0, 
-      maximumFractionDigits: 2 
-    })}`;
+    return formatMoney(value);
   };
 
   // Calcular porcentajes de manera segura

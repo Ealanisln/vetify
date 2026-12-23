@@ -172,7 +172,7 @@ export const COMPLETE_PLANS = {
       { name: '8 usuarios veterinarios', included: true },
       { name: 'Todo del plan Básico', included: true, highlight: true },
       { name: 'Gestión multi-sucursal', included: true, highlight: true },
-      { name: 'Múltiples cajas por sucursal', included: true },
+      { name: 'Una caja por sucursal', included: true },
       { name: 'Reservas online para clientes', included: true, highlight: true },
       { name: 'Testimonios y calificaciones', included: true },
       { name: 'Control de inventario avanzado', included: true },

@@ -6,6 +6,11 @@ import Nav from './navbar/Nav';
 
 interface ConditionalLayoutProps {
   children: React.ReactNode;
+  /**
+   * Server-side hint from the root layout: false when the request has no
+   * session cookie. Defaults to true so Nav asks the API as before.
+   */
+  hasSession?: boolean;
 }
 
 // Known Vetify public routes that should show the main navbar
@@ -25,7 +30,7 @@ const VETIFY_PUBLIC_ROUTES = [
  * based on the current route. Excludes them from dashboard, onboarding,
  * admin routes, and public clinic pages (tenant slugs).
  */
-export function ConditionalLayout({ children }: ConditionalLayoutProps) {
+export function ConditionalLayout({ children, hasSession = true }: ConditionalLayoutProps) {
   const pathname = usePathname();
 
   // Hide navbar on dashboard, onboarding, and admin routes
@@ -44,7 +49,7 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
 
   return (
     <>
-      {shouldShowNav && <Nav />}
+      {shouldShowNav && <Nav hasSession={hasSession} />}
       {children}
       {/* {shouldShowNav && <Footer />} */}
     </>

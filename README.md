@@ -2,37 +2,24 @@
 
 A comprehensive, multi-tenant SaaS platform for veterinary practices built with Next.js 15, React 19, and TypeScript. Features include appointment management, pet health records, inventory tracking, client communication via WhatsApp, and subscription-based access control.
 
-## 🎉 Latest Release Highlights
+## 🎉 Latest Release
 
-**Current Version: v1.4.0 (February 2026)**:
-- 🏠 **Landing Page Redesign**: New sections (Hero, Problem, Solution, Benefits, Audience, Closing) focused on small veterinary clinics
-- 🔔 **Automated Monitoring Alerts**: Payment failure and critical error alerts
-- 🔒 **Audit Log Persistence**: Security audit logs stored in database
-- 📱 **Mobile UX Improvements**: Default day view on mobile calendar, closable appointment modal, redesigned mobile menu
-- 🌐 **i18n**: Pet species and staff positions translated to Spanish
-- 🧪 **E2E Phase 4**: Admin smoke tests, medical records tests, and teardown flows
-- 📄 **Funcionalidades Page**: New features page with components and tests
-- 🔧 **CI Fixes**: Seed data alignment, Playwright exclusion, E2E deduplication
+**Current version: v1.17.0 (December 2026).** Production runs at [www.vetify.pro](https://www.vetify.pro).
 
-**v1.3.0 (January 2026)**:
-- 🔑 **API Key Management**: Scoped API keys for Corporativo plans with SHA-256 hashing
-- 🌐 **Versioned API v1**: RESTful endpoints with pagination, filtering, and OpenAPI 3.0 docs
-- 🔗 **Outbound Webhooks**: HMAC-SHA256 signed webhooks with exponential backoff retries
-- 📚 **Swagger UI**: Interactive API documentation at `/api/docs`
-- 🧪 **Advanced Testing Suite**: Contract tests, performance tests, visual snapshots, weekly smoke tests
+The full history lives in [`CHANGELOG.md`](CHANGELOG.md), on the [Releases](https://github.com/Ealanisln/vetify/releases) page, and in the app at [`/actualizaciones`](https://www.vetify.pro/actualizaciones).
 
-**v1.2.0 and earlier**:
-- 📱 **PWA Install Prompt**: Native app-like installation experience
-- 👥 **Staff Permissions System (RBAC)**: Granular role-based access control
-- 📧 **Staff Invitation System**: Secure email-based team onboarding
-- 📊 **Updates Page** (`/actualizaciones`): Public changelog with version timeline
-- 🐛 **Bug Report System**: Floating button with screenshot capture support
-- 📈 **Landing Page Analytics**: Anonymous conversion tracking with metrics dashboard
-- 🏢 **Multi-Location Support**: Complete multi-clinic feature set for Corporativo plan
-- 📧 **Email System**: Professional transactional emails with Resend
-- ✨ **Public Pages**: Services, team, and testimonials pages for clinic websites
-- 🎨 **Theme Selector**: Light, dark, and system preference modes
-- 💳 **Subscription System**: Trial periods, feature gating, and Stripe integration
+Highlights of 2026:
+- 💵 **Cash in and cash out, safer cash drawer close** (v1.17.0): register cash movements, see the difference before closing, pick the payment method at the point of sale
+- 📅 **Public booking requests** (v1.16.0): the clinic gets an email for each request and reviews pending ones from the dashboard
+- ⏳ **Payment grace period** (v1.16.0): a clinic keeps access for 7 days after a failed subscription charge
+- 🔗 **Webhooks in Settings** (v1.14.0, v1.15.0): Corporativo clinics configure webhooks, see delivery history and rotate secrets
+- 🩺 **Medical record follow-ups** (v1.13.0): schedule a follow-up from the record, next-dose dates, inventory products as medication
+- ✉️ **Trial activation emails and first-run guidance** (v1.12.0)
+- 💱 **Local currency billing** (v1.11.0): subscriptions charged in MXN, CLP, COP or USD, plus a display currency per clinic
+- 🧾 **Single-step onboarding and Stripe webhook hardening** (v1.9.0): idempotent webhook, structured logging, Stripe health check
+- 🔒 **Row Level Security on every multi-tenant table** (v1.8.0)
+- 📡 **Error tracking on self-hosted GlitchTip** (v1.7.0)
+- 🗄️ **90-day data retention** (v1.6.0) and the **referral system** (v1.5.0)
 
 ## 🚀 Quick Start
 
@@ -58,7 +45,7 @@ Visit `http://localhost:3000` to access the application.
 ### Core Framework
 | Technology | Version | Purpose |
 |------------|---------|---------|
-| **Next.js** | 15.5.9 | React framework with App Router, Server Components, Server Actions |
+| **Next.js** | 15.5.29 | React framework with App Router, Server Components, Server Actions |
 | **React** | 19.1.0 | UI library with latest concurrent features |
 | **TypeScript** | 5.x | Type-safe development |
 
@@ -122,7 +109,7 @@ Visit `http://localhost:3000` to access the application.
 ### Monitoring & DevOps
 | Technology | Purpose |
 |------------|---------|
-| **Sentry** | Error tracking and performance monitoring |
+| **Sentry SDK + GlitchTip** | Error tracking, reported to a self-hosted GlitchTip instance |
 | **Husky** | Git hooks for code quality |
 | **lint-staged** | Pre-commit linting |
 | **ESLint** | Code linting |
@@ -130,8 +117,8 @@ Visit `http://localhost:3000` to access the application.
 ## 🛠️ Development
 
 ### Prerequisites
-- Node.js >= 20.0.0
-- pnpm 9.15.9
+- Node.js >= 20.9.0
+- pnpm 10.20.0
 - PostgreSQL database
 - Supabase account
 - Stripe account (for payments)
@@ -146,6 +133,7 @@ pnpm dev                      # Start dev server (localhost:3000)
 pnpm build                    # Production build
 pnpm start                    # Start production server
 pnpm lint                     # Run ESLint
+pnpm typecheck                # Run the TypeScript compiler without emitting
 ```
 
 #### Database
@@ -199,6 +187,7 @@ pnpm trial:fix                # Fix trial status for tenants with incorrect stat
 pnpm vercel-build             # Build for Vercel
 pnpm build:production         # Production build with migrations
 pnpm deploy:check             # Check deployment readiness
+pnpm test:post-deploy:prod    # Read-only smoke suite against production
 ```
 
 ## 📁 Project Structure
@@ -225,18 +214,16 @@ vetify/
 │   ├── hooks/                # React hooks
 │   ├── types/                # TypeScript definitions
 │   └── middleware.ts         # Edge middleware
-├── config/                   # Configuration files
-│   ├── jest.config.ts
-│   ├── next.config.js
-│   ├── tailwind.config.ts
-│   └── tsconfig.json
-├── deployment/               # Deployment configs
-│   └── vercel.json
+├── .github/workflows/        # CI, post-deploy validation, GitHub releases
+├── docs/                    # Guides and runbooks
 ├── gitbook-docs/            # GitBook documentation
 ├── prisma/                  # Database schema & migrations
 ├── public/                  # Static assets
 ├── scripts/                 # Utility scripts
 ├── tests/                   # Test files
+├── next.config.js           # Next.js config (also tailwind, jest, playwright and tsconfig at the root)
+├── vercel.json              # Vercel crons and build settings
+├── CHANGELOG.md             # Release notes, source of /actualizaciones and of GitHub Releases
 └── CLAUDE.md                # AI assistant instructions
 ```
 
@@ -255,14 +242,15 @@ vetify/
 
 ## 💳 Subscription System
 
-- **Trial Period**: 30-day free trial for all plans
-- **Plans**: Básico ($599/mo), Profesional ($1,199/mo), Corporativo ($5,000/mo)
+- **Trial Period**: 30-day free trial, once per clinic. The plan is chosen when the trial ends
+- **Plans**: Básico ($599 MXN/mo), Profesional ($1,199 MXN/mo), Corporativo ($5,000 MXN/mo), each with an annual option
+- **Billing currency**: MXN, CLP, COP or USD, fixed per clinic
+- **Payment grace**: 7 days of access after a failed charge
 - **Features**: Subscription-based feature gating
 - **Access Control**: Middleware-enforced subscription requirements
 - **Duplicate Prevention**: Automatic cancellation of duplicate subscriptions
 - **Components**:
   - `FeatureGate`: Gate premium features
-  - `SubscriptionGuard`: Protect subscription-only content
   - `useSubscriptionStatus()`: Client-side subscription hook
   - `SubscriptionManager`: Manage subscription and billing portal access
   - `EarlyAdopterBanner`: Marketing banner for launch discount
@@ -305,12 +293,21 @@ pnpm test:all             # Run unit + integration + E2E
 
 ## 🚀 Deployment
 
-### Vercel (Recommended)
+### Vercel
+
+Production is the Vercel project `vetify-prod`, deployed from `main`.
 
 1. Configure environment variables (see `.env.example`)
-2. Connect your GitHub repository to Vercel
-3. Vercel will automatically use the `vercel-build` command
-4. Refer to `/deployment/` for detailed instructions
+2. Connect the GitHub repository to Vercel
+3. Vercel uses the `vercel-build` command
+4. See `docs/PRODUCTION_DEPLOYMENT_GUIDE.md` for details
+
+### Releases
+
+1. Bump `version` in `package.json` and add the version's section to `CHANGELOG.md`
+2. Open a pull request from `development` to `main` and merge it
+3. Vercel deploys `main`. The `GitHub release` workflow creates the `vX.Y.Z` tag and the GitHub Release from that changelog section
+4. The `Post-deploy validation` workflow runs a read-only smoke suite against production. The rest of the checks are in `docs/POST-DEPLOY.md`
 
 ### Environment Variables
 
@@ -320,9 +317,7 @@ Required variables:
 - Stripe API keys (`STRIPE_*`)
 - Supabase credentials (`NEXT_PUBLIC_SUPABASE_*`)
 - Upstash Redis (`UPSTASH_REDIS_*`)
-- Optional: Sentry DSN for error tracking
-
-See `/deployment/VERCEL_SETUP_INSTRUCTIONS.md` for complete setup guide.
+- Optional: Sentry-compatible DSN (GlitchTip) for error tracking
 
 ### 🔍 Troubleshooting: Database Connection
 
@@ -363,28 +358,21 @@ postgresql://postgres.PROJECT_REF:PASSWORD@db.PROJECT_REF.supabase.co:5432/postg
 ## 📚 Documentation
 
 - **Main Guide**: `CLAUDE.md` - Comprehensive development guide
-- **Deployment**: `/deployment/` - Vercel deployment instructions
+- **Deployment**: `/docs/PRODUCTION_DEPLOYMENT_GUIDE.md` - Production deployment guide
+- **After a deploy**: `/docs/POST-DEPLOY.md` - Validation flow for every production deploy
 - **GitBook Docs**: `/gitbook-docs/` - Detailed feature documentation
-- **Configuration**: `/config/README.md` - Configuration file documentation
 - **Database & Security**:
   - `/docs/RLS_CONFIGURATION.md` - Row Level Security setup guide
   - `/docs/RLS_SETUP_COMPLETE.md` - RLS implementation summary
   - `/docs/migration/MIGRATION_GUIDE.md` - Database migration guide
 
-## 🔧 Configuration
-
-**Important**: Root configuration files (`next.config.js`, `tailwind.config.ts`, etc.) are symlinks to `/config/` directory for Next.js compatibility. Edit files in `/config/` when making changes.
-
 ## 🤝 Contributing
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Make your changes
-4. Add tests for new functionality
-5. Run `pnpm test:critical` to ensure tests pass
-6. Commit your changes (`git commit -m 'Add amazing feature'`)
-7. Push to the branch (`git push origin feature/amazing-feature`)
-8. Open a Pull Request
+1. Create a branch from `development` (`git checkout -b feat/short-description`)
+2. Make your changes and add tests for new behavior
+3. Run `pnpm test:critical`, `pnpm typecheck` and `pnpm lint`
+4. Commit using [Conventional Commits](https://www.conventionalcommits.org/) (`feat: ...`, `fix: ...`)
+5. Open a pull request against `development`. `main` only receives merges from `development`
 
 ## 📄 License
 

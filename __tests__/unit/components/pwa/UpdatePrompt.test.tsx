@@ -148,7 +148,7 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
     });
 
@@ -160,7 +160,7 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Hay una actualizacion de Vetify disponible/)).toBeInTheDocument();
+        expect(screen.getByText(/Hay una actualización de Vetify disponible/)).toBeInTheDocument();
       });
     });
   });
@@ -197,7 +197,7 @@ describe('UpdatePrompt', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
     });
   });
@@ -221,7 +221,7 @@ describe('UpdatePrompt', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
     });
   });
@@ -239,7 +239,7 @@ describe('UpdatePrompt', () => {
       });
     });
 
-    it('should render "Mas tarde" button', async () => {
+    it('should render "Más tarde" button', async () => {
       const mockSW = createMockServiceWorker('installed');
       const mockRegistration = createMockRegistration({ waiting: mockSW as unknown as ServiceWorker });
       setupNavigatorMock({ registration: mockRegistration, controller: {} as ServiceWorker });
@@ -247,7 +247,7 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Mas tarde/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Más tarde/i })).toBeInTheDocument();
       });
     });
 
@@ -263,7 +263,7 @@ describe('UpdatePrompt', () => {
       });
     });
 
-    it('should dismiss prompt when "Mas tarde" is clicked', async () => {
+    it('should dismiss prompt when "Más tarde" is clicked', async () => {
       const mockSW = createMockServiceWorker('installed');
       const mockRegistration = createMockRegistration({ waiting: mockSW as unknown as ServiceWorker });
       setupNavigatorMock({ registration: mockRegistration, controller: {} as ServiceWorker });
@@ -271,13 +271,13 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Mas tarde/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Más tarde/i }));
 
       await waitFor(() => {
-        expect(screen.queryByText('Nueva version disponible')).not.toBeInTheDocument();
+        expect(screen.queryByText('Nueva versión disponible')).not.toBeInTheDocument();
       });
     });
 
@@ -289,13 +289,13 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Cerrar/i }));
 
       await waitFor(() => {
-        expect(screen.queryByText('Nueva version disponible')).not.toBeInTheDocument();
+        expect(screen.queryByText('Nueva versión disponible')).not.toBeInTheDocument();
       });
     });
   });
@@ -309,7 +309,7 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Actualizar ahora/i }));
@@ -327,7 +327,7 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Actualizar ahora/i }));
@@ -345,7 +345,7 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
 
       const updateButton = screen.getByRole('button', { name: /Actualizar ahora/i });
@@ -367,7 +367,7 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Actualizar ahora/i }));
@@ -408,7 +408,7 @@ describe('UpdatePrompt', () => {
       const { container } = render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
 
       const promptContainer = container.firstChild as HTMLElement;
@@ -425,7 +425,7 @@ describe('UpdatePrompt', () => {
       render(<UpdatePrompt />);
 
       await waitFor(() => {
-        expect(screen.getByText('Nueva version disponible')).toBeInTheDocument();
+        expect(screen.getByText('Nueva versión disponible')).toBeInTheDocument();
       });
 
       // The RefreshCw icon should be present (SVG element)

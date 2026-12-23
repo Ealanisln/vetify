@@ -1,4 +1,5 @@
 import 'server-only';
+import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import {
   startOfMonth,
@@ -170,6 +171,12 @@ export async function getLocationRevenueAnalytics(
       }),
     ]);
 
+  // A fragment of SQL, not a query: nesting `prisma.$queryRaw` here would bind
+  // a pending query as a value and Postgres would reject the statement.
+  const locationClause = locationId
+    ? Prisma.sql`AND "staffId" IN (SELECT id FROM "Staff" WHERE "locationId" = ${locationId})`
+    : Prisma.empty;
+
   // Get daily sales for the last 30 days using raw SQL for proper date grouping
   const last30Days = subDays(today, 30);
   const dailySalesRaw = await prisma.$queryRaw<
@@ -183,7 +190,7 @@ export async function getLocationRevenueAnalytics(
     WHERE "tenantId" = ${tenantId}
       AND status IN ('COMPLETED', 'PAID')
       AND "createdAt" >= ${last30Days}
-      ${locationId ? prisma.$queryRaw`AND "staffId" IN (SELECT id FROM "Staff" WHERE "locationId" = ${locationId})` : prisma.$queryRaw``}
+      ${locationClause}
     GROUP BY DATE("createdAt")
     ORDER BY date ASC
   `;
@@ -201,7 +208,7 @@ export async function getLocationRevenueAnalytics(
     WHERE "tenantId" = ${tenantId}
       AND status IN ('COMPLETED', 'PAID')
       AND "createdAt" >= ${last12Months}
-      ${locationId ? prisma.$queryRaw`AND "staffId" IN (SELECT id FROM "Staff" WHERE "locationId" = ${locationId})` : prisma.$queryRaw``}
+      ${locationClause}
     GROUP BY TO_CHAR("createdAt", 'YYYY-MM')
     ORDER BY month ASC
   `;
@@ -417,7 +424,9 @@ export async function getLocationPerformanceMetrics(
           tenantId,
           ...locationFilter,
           ...appointmentDateFilter,
-          status: 'CANCELLED',
+          // The enum has no plain CANCELLED: a cancellation is either the
+          // client's or the clinic's, and the report counts both.
+          status: { in: ['CANCELLED_CLIENT', 'CANCELLED_CLINIC'] },
         },
       }),
       prisma.appointment.count({

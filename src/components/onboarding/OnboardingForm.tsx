@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import * as Sentry from '@sentry/nextjs';
 import { TRIAL_PERIOD_DAYS } from '@/lib/constants';
 import { UserWithTenant } from '@/types';
 import { COMPLETE_PLANS } from '@/lib/pricing-config';
 import { ClinicInfo } from '../../app/onboarding/steps/ClinicInfo';
 import { trackCompleteRegistration, trackStartTrial } from '@/lib/analytics/meta-events';
+import { watchPixelEvents } from '@/lib/analytics/meta-pixel';
+import { hardNavigate } from '@/lib/navigation/hard-navigate';
 import type { PromoInfo } from '../../app/onboarding/OnboardingPageClient';
 
 interface OnboardingFormProps {
@@ -57,13 +58,15 @@ function getSubmitErrorMessage(status: number, body: OnboardingErrorBody | null)
 
 export function OnboardingForm({ user, promoInfo, detectedCountry }: OnboardingFormProps) {
   const trialDays = promoInfo?.trialDays ?? TRIAL_PERIOD_DAYS;
-  const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleSubmit = async (clinicInfo: ClinicInfoData) => {
     setIsSubmitting(true);
     setSubmitError(null);
+
+    // True once we are on our way to the dashboard
+    let leaving = false;
 
     let response: Response;
     try {
@@ -92,9 +95,9 @@ export function OnboardingForm({ user, promoInfo, detectedCountry }: OnboardingF
           typeof errorData?.message === 'string' &&
           errorData.message.includes('ya tiene una clínica')
         ) {
-          // User already has a tenant, redirect to dashboard
-          router.push('/dashboard');
-          router.refresh();
+          // User already has a tenant: full navigation to the dashboard (see below)
+          leaving = true;
+          hardNavigate('/dashboard');
           return;
         }
 
@@ -105,13 +108,14 @@ export function OnboardingForm({ user, promoInfo, detectedCountry }: OnboardingF
 
       await response.json();
 
-      // Redirect to dashboard immediately (better UX). The welcome flag lets the
-      // dashboard greet the new trial and point to the first pet registration.
-      router.push('/dashboard?welcome=1');
-      router.refresh();
+      // The clinic exists: from here the only way out is the dashboard, so the
+      // button stays disabled until the page is replaced.
+      leaving = true;
 
-      // Track conversion events in background (fire-and-forget)
-      // Don't block the redirect for tracking
+      // Start watching for the conversion requests BEFORE firing the events
+      // (see watchPixelEvents), then fire them.
+      const conversionsSent = watchPixelEvents(['CompleteRegistration', 'StartTrial']);
+
       try {
         // Track CompleteRegistration event
         trackCompleteRegistration({
@@ -147,11 +151,27 @@ export function OnboardingForm({ user, promoInfo, detectedCountry }: OnboardingF
           }
         });
       }
+
+      // Leave with a full navigation, not router.push: the Meta Pixel runs on
+      // this page and a client-side route change would carry it, alive, into
+      // the dashboard. A new document never loads it. We go only once the
+      // browser reports both conversion requests finished, or after a short
+      // timeout, so the navigation does not cut them. The welcome flag lets
+      // the dashboard greet the new trial and point to the first pet.
+      await conversionsSent.catch(() => undefined);
+      hardNavigate('/dashboard?welcome=1');
     } catch (err) {
       console.error('Onboarding error:', err);
-      setSubmitError(GENERIC_ERROR);
+      if (leaving) {
+        // The clinic was created; never strand the user on the form
+        hardNavigate('/dashboard?welcome=1');
+      } else {
+        setSubmitError(GENERIC_ERROR);
+      }
     } finally {
-      setIsSubmitting(false);
+      if (!leaving) {
+        setIsSubmitting(false);
+      }
     }
   };
 

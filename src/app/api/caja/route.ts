@@ -3,6 +3,8 @@ import { requireAuth } from '../../../lib/auth';
 import { prisma } from '../../../lib/prisma';
 import { checkCashRegisterLimit } from '../../../lib/plan-limits';
 import { isStaffAccessDeniedError, staffAccessDeniedResponse } from '@/lib/staff-access';
+import { clinicDayRange, clinicToday } from '@/lib/clinic-timezone';
+import { getTenantTimeZone } from '@/lib/tenant-timezone';
 
 export async function GET(request: Request) {
   try {
@@ -13,13 +15,31 @@ export async function GET(request: Request) {
     const tenantId = tenant.id;
     const locationId = searchParams.get('locationId') || undefined;
     const statusFilter = searchParams.get('status') || 'OPEN'; // Default: solo abiertas
+    // Tope opcional (p. ej. status=CLOSED&limit=1 para el último cierre)
+    const limitParam = searchParams.get('limit');
+    const take = limitParam && /^[1-9]\d*$/.test(limitParam)
+      ? Math.min(Number(limitParam), 100)
+      : undefined;
+
+    // scope=today: las cajas del día de la clínica. Una caja abierta cuenta
+    // aunque se haya abierto otro día, porque sigue recibiendo ventas.
+    let todayFilter = {};
+    if (searchParams.get('scope') === 'today') {
+      const timeZone = await getTenantTimeZone(tenantId);
+      const { start, end } = clinicDayRange(clinicToday(timeZone), timeZone);
+      const clinicDay = { gte: start, lte: end };
+      todayFilter = {
+        OR: [{ status: 'OPEN' as const }, { openedAt: clinicDay }, { closedAt: clinicDay }]
+      };
+    }
 
     // Buscar todas las cajas (filtradas por status)
     const drawers = await prisma.cashDrawer.findMany({
       where: {
         tenantId,
         ...(locationId && { locationId }),
-        ...(statusFilter !== 'ALL' && { status: statusFilter as 'OPEN' | 'CLOSED' | 'RECONCILED' })
+        ...(statusFilter !== 'ALL' && { status: statusFilter as 'OPEN' | 'CLOSED' | 'RECONCILED' }),
+        ...todayFilter
       },
       include: {
         openedBy: {
@@ -32,7 +52,9 @@ export async function GET(request: Request) {
           select: { id: true, name: true }
         }
       },
-      orderBy: { openedAt: 'desc' }
+      // Las cerradas se ordenan por cierre: la primera es el cierre más reciente
+      orderBy: statusFilter === 'CLOSED' ? { closedAt: 'desc' } : { openedAt: 'desc' },
+      ...(take && { take })
     });
 
     // Obtener límites del plan
@@ -42,9 +64,9 @@ export async function GET(request: Request) {
     const serializedDrawers = drawers.map(d => ({
       ...d,
       initialAmount: Number(d.initialAmount),
-      finalAmount: d.finalAmount ? Number(d.finalAmount) : null,
-      expectedAmount: d.expectedAmount ? Number(d.expectedAmount) : null,
-      difference: d.difference ? Number(d.difference) : null
+      finalAmount: d.finalAmount != null ? Number(d.finalAmount) : null,
+      expectedAmount: d.expectedAmount != null ? Number(d.expectedAmount) : null,
+      difference: d.difference != null ? Number(d.difference) : null
     }));
 
     return NextResponse.json({

@@ -1,9 +1,12 @@
 import { Suspense } from 'react';
 import { requireAuth } from '../../../../lib/auth';
 import { NewMedicalHistoryForm } from '../../../../components/medical/NewMedicalHistoryForm';
+import { getAttendingStaffForUser } from '../../../../lib/medical-history';
 
 export default async function NewMedicalHistoryPage() {
-  const { tenant } = await requireAuth();
+  const { tenant, user } = await requireAuth();
+  // Same lookup the save route does, so the form can say who signs the record
+  const attendingStaff = await getAttendingStaffForUser(tenant.id, user.id);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -28,7 +31,7 @@ export default async function NewMedicalHistoryPage() {
           </div>
         }
       >
-        <NewMedicalHistoryForm tenantId={tenant.id} />
+        <NewMedicalHistoryForm tenantId={tenant.id} attendingStaffName={attendingStaff?.name ?? null} />
       </Suspense>
     </div>
   );

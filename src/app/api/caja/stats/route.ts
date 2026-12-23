@@ -3,6 +3,9 @@ import { getKindeServerSession } from '@kinde-oss/kinde-auth-nextjs/server';
 import { prisma } from '../../../../lib/prisma';
 import { findUserById } from '@/lib/db/queries/users';
 import { staffAccessDeniedResponse } from '@/lib/staff-access';
+import { CASH_INCOME_TYPES, roundMoney } from '@/lib/cash-reconciliation';
+import { clinicDayRange, clinicToday } from '@/lib/clinic-timezone';
+import { getTenantTimeZone } from '@/lib/tenant-timezone';
 
 export async function GET() {
   try {
@@ -23,11 +26,6 @@ export async function GET() {
     if (!userWithTenant?.tenantId) {
       return NextResponse.json({ error: 'Usuario sin tenant' }, { status: 400 });
     }
-
-    // Obtener fecha actual
-    const today = new Date();
-    const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
 
     // Obtener cajón abierto actual
     const currentDrawer = await prisma.cashDrawer.findFirst({
@@ -51,31 +49,44 @@ export async function GET() {
       });
     }
 
-    // Obtener transacciones del cajón actual
-    const transactions = await prisma.cashTransaction.findMany({
+    // Todos los movimientos del cajón: el saldo los cuenta completos aunque la
+    // caja lleve abierta más de un día.
+    const drawerTransactions = await prisma.cashTransaction.findMany({
       where: {
         drawerId: currentDrawer.id,
-        createdAt: {
-          gte: startOfDay,
-          lt: endOfDay,
-        },
       },
     });
 
-    // Calcular estadísticas
-    const totalIncome = transactions
-      .filter(t => ['SALE_CASH', 'DEPOSIT', 'ADJUSTMENT_IN'].includes(t.type))
-      .reduce((sum, t) => sum + parseFloat(t.amount.toString()), 0);
+    const incomeOf = (list: typeof drawerTransactions) =>
+      list
+        .filter(t => CASH_INCOME_TYPES.includes(t.type))
+        .reduce((sum, t) => sum + parseFloat(t.amount.toString()), 0);
 
-    const totalExpenses = transactions
-      .filter(t => ['REFUND_CASH', 'WITHDRAWAL', 'ADJUSTMENT_OUT'].includes(t.type))
-      .reduce((sum, t) => sum + parseFloat(t.amount.toString()), 0);
+    const expensesOf = (list: typeof drawerTransactions) =>
+      list
+        .filter(t => !CASH_INCOME_TYPES.includes(t.type))
+        .reduce((sum, t) => sum + parseFloat(t.amount.toString()), 0);
 
-    const netTotal = totalIncome - totalExpenses;
+    // "Del día" es el día de la clínica: el servidor corre en UTC y su día
+    // cambia a las 18:00 de México.
+    const timeZone = await getTenantTimeZone(userWithTenant.tenantId);
+    const { start: startOfDay, end: endOfDay } = clinicDayRange(clinicToday(timeZone), timeZone);
+    const transactions = drawerTransactions.filter(
+      t => t.createdAt >= startOfDay && t.createdAt <= endOfDay
+    );
+
+    // Calcular estadísticas del día
+    const totalIncome = roundMoney(incomeOf(transactions));
+    const totalExpenses = roundMoney(expensesOf(transactions));
+    const netTotal = roundMoney(totalIncome - totalExpenses);
     const transactionCount = transactions.length;
 
-    // Calcular balance actual (inicial + transacciones)
-    const currentBalance = parseFloat(currentDrawer.initialAmount.toString()) + netTotal;
+    // Calcular balance actual (inicial + todos los movimientos del cajón)
+    const currentBalance = roundMoney(
+      parseFloat(currentDrawer.initialAmount.toString()) +
+        incomeOf(drawerTransactions) -
+        expensesOf(drawerTransactions)
+    );
 
     const stats = {
       totalIncome,

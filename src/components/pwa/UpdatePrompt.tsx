@@ -111,10 +111,10 @@ export function UpdatePrompt() {
 
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-semibold text-foreground">
-              Nueva version disponible
+              Nueva versión disponible
             </h3>
             <p className="text-sm text-muted-foreground mt-1">
-              Hay una actualizacion de Vetify disponible con mejoras y correcciones.
+              Hay una actualización de Vetify disponible con mejoras y correcciones.
             </p>
 
             <div className="flex items-center gap-2 mt-3">
@@ -140,7 +140,7 @@ export function UpdatePrompt() {
                 onClick={handleDismiss}
                 className="px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
-                Mas tarde
+                Más tarde
               </button>
             </div>
           </div>

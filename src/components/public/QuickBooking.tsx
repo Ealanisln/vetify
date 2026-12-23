@@ -309,8 +309,9 @@ export function QuickBooking({ tenant, services: catalogServices }: QuickBooking
                 <div>
                   <p><strong style={{ color: colors.text }}>Mascota:</strong> {formData.petName}</p>
                   {formData.service && <p><strong style={{ color: colors.text }}>Servicio:</strong> {formData.service}</p>}
+                  {/* A picked day has no time: read it in UTC so it is not shifted to the day before. */}
                   {formData.preferredDate && (
-                    <p><strong style={{ color: colors.text }}>Fecha preferida:</strong> {formatDate(formData.preferredDate)}</p>
+                    <p><strong style={{ color: colors.text }}>Fecha preferida:</strong> {formatDate(formData.preferredDate, 'UTC')}</p>
                   )}
                   {formData.preferredTime && (
                     <p><strong style={{ color: colors.text }}>Hora preferida:</strong> {formData.preferredTime}</p>

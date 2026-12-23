@@ -14,21 +14,20 @@ import type { PricingPlan, APIPlan, SubscriptionData } from './types';
 import type { DowngradeValidation } from '../../lib/downgrade-validation';
 import { trackViewContent } from '@/lib/analytics/meta-events';
 import { resolveCurrentPlanKey } from '@/lib/pricing/current-plan';
+import { resolveLocalPlanId, resolvePlanFeatures } from '@/lib/pricing/api-plan';
 
 interface PricingPageEnhancedProps {
   tenant?: Tenant | null;
   /** Billing currency guessed server-side from geo IP for anonymous viewers. */
   initialBillingCurrency?: string;
+  /**
+   * Server-side hint: false when the request has no session cookie, so the
+   * auth check is skipped. Defaults to true (ask the API, as before).
+   */
+  hasSession?: boolean;
 }
 
-// Mapeo de IDs de Stripe a IDs locales para compatibilidad
-const STRIPE_TO_LOCAL_ID_MAP: Record<string, string> = {
-  'prod_TGDXKD2ksDenYm': 'basico',
-  'prod_TGDXLJxNFGsF9X': 'profesional',
-  'prod_TGDXxUkqhta3cp': 'corporativo'
-};
-
-export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingPageEnhancedProps) {
+export function PricingPageEnhanced({ tenant, initialBillingCurrency, hasSession = true }: PricingPageEnhancedProps) {
   const [isYearly, setIsYearly] = useState(false);
   const [showUpgradeInfo, setShowUpgradeInfo] = useState(false);
 
@@ -116,8 +115,9 @@ export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingP
         const fromSettings = urlParams.get('from') === 'settings';
         setShowUpgradeInfo(fromSettings);
 
-        const response = await fetch('/api/auth/me');
-        const authenticated = response.ok;
+        // Sin cookie de sesión /api/auth/me solo puede responder 401, que el
+        // navegador registra como error en cada visita anónima
+        const authenticated = hasSession ? (await fetch('/api/auth/me')).ok : false;
 
         setIsAuthenticated(authenticated);
 
@@ -170,7 +170,7 @@ export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingP
     };
 
     checkAuth();
-  }, [loadSubscriptionData]);
+  }, [loadSubscriptionData, hasSession]);
 
   // Cargar promoción activa desde la API pública
   useEffect(() => {
@@ -266,14 +266,12 @@ export function PricingPageEnhanced({ tenant, initialBillingCurrency }: PricingP
         }
 
         const transformedPlans: PricingPlan[] = data.plans.map((plan: APIPlan) => {
-          const localId = STRIPE_TO_LOCAL_ID_MAP[plan.id] || plan.id.toLowerCase();
-          
-          // Obtener features de la configuración local si Stripe no las proporciona
-          const localPlanKey = localId.toUpperCase() as keyof typeof COMPLETE_PLANS;
-          const localPlan = COMPLETE_PLANS[localPlanKey];
-          const planFeatures = plan.features && plan.features.length > 0 
-            ? plan.features 
-            : (localPlan ? localPlan.features.map(f => f.name) : []);
+          // El plan se identifica por el planKey que resuelve la API: los IDs
+          // de producto de Stripe cambian entre test y live
+          const localId = resolveLocalPlanId(plan);
+
+          // Features de la configuración local si Stripe no las proporciona
+          const planFeatures = resolvePlanFeatures(plan);
 
           return {
             id: localId,

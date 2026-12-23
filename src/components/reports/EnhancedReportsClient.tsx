@@ -5,6 +5,7 @@ import BasicReportsClient from './BasicReportsClient';
 import AdvancedReportsSection from './AdvancedReportsSection';
 import AdvancedReportsUpgradePrompt from './AdvancedReportsUpgradePrompt';
 import { FeatureGate } from '../features/FeatureGate';
+import LocationReportsLink from './LocationReportsLink';
 
 interface ReportsData {
   revenue: RevenueAnalytics;
@@ -33,6 +34,9 @@ interface EnhancedReportsClientProps {
 export default function EnhancedReportsClient({ reportsData }: EnhancedReportsClientProps) {
   return (
     <div className="space-y-8">
+      {/* Per-location report, for clinics with several locations */}
+      <LocationReportsLink />
+
       {/* Basic Reports - Always visible */}
       <BasicReportsClient reportsData={reportsData} />
 

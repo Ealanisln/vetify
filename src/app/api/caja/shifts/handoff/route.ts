@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { checkShiftManagementAccess } from '@/lib/plan-limits';
 import { findUserById } from '@/lib/db/queries/users';
 import { staffAccessDeniedResponse } from '@/lib/staff-access';
+import { expectedCash, roundMoney, summarizeCashMovements } from '@/lib/cash-reconciliation';
 
 export const dynamic = 'force-dynamic';
 
@@ -111,21 +112,11 @@ export async function POST(request: NextRequest) {
       _sum: { amount: true }
     });
 
-    let totalIncome = 0;
-    let totalExpenses = 0;
-
-    for (const group of transactionSummary) {
-      const amount = Number(group._sum.amount || 0);
-      if (['SALE_CASH', 'DEPOSIT', 'ADJUSTMENT_IN'].includes(group.type)) {
-        totalIncome += amount;
-      } else {
-        totalExpenses += amount;
-      }
-    }
-
-    const netTotal = totalIncome - totalExpenses;
-    const expectedBalance = Number(currentShift.startingBalance) + netTotal;
-    const difference = countedBalance - expectedBalance;
+    // Misma cuenta y mismo redondeo a centavos que el cierre de caja: un conteo
+    // exacto no debe guardar una diferencia por ruido de punto flotante.
+    const { totalIncome, totalExpenses, netTotal } = summarizeCashMovements(transactionSummary);
+    const expectedBalance = expectedCash(currentShift.startingBalance, transactionSummary);
+    const difference = roundMoney(countedBalance - expectedBalance);
 
     // Perform handoff in a transaction
     const result = await prisma.$transaction(async (tx) => {

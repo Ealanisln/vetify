@@ -61,4 +61,22 @@ describe('getDashboardStats upcoming appointments', () => {
     const args = prismaMock.appointment.findMany.mock.calls[0][0] as any;
     expect(args.select.pet.select.customer.select.name).toBe(true);
   });
+
+  // #305: the card read 6 while "Próximas Citas" said there were none
+  it('counts "Citas Programadas" with the same filter as the upcoming list', async () => {
+    prismaMock.appointment.count.mockImplementation((async (args: any) => {
+      const notIn: string[] = args?.where?.status?.notIn ?? [];
+      const from: Date | undefined = args?.where?.dateTime?.gte;
+      // One past appointment on top of the five upcoming ones
+      const all = [...upcoming, { status: 'COMPLETED', dateTime: new Date(Date.now() - 86_400_000) }];
+      return all.filter((a) => !notIn.includes(a.status) && (!from || a.dateTime >= from)).length;
+    }) as any);
+
+    const stats = await getDashboardStats(TENANT_ID);
+
+    expect(stats.totalAppointments).toBe(2);
+    const countWhere = (prismaMock.appointment.count.mock.calls[0][0] as any).where;
+    const listWhere = (prismaMock.appointment.findMany.mock.calls[0][0] as any).where;
+    expect(countWhere).toEqual(listWhere);
+  });
 });

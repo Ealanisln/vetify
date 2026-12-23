@@ -11,6 +11,12 @@ jest.mock('@/lib/payments/stripe', () => ({
   getStripeProductIds: () => mockGetStripeProductIds(),
 }));
 
+// The route caches the Stripe catalog with unstable_cache, which needs the
+// Next.js request context; here it just calls through.
+jest.mock('next/cache', () => ({
+  unstable_cache: (fn: (...args: any[]) => any) => fn,
+}));
+
 // Product IDs as resolved by getStripeProductIds() in each Stripe mode.
 const TEST_MODE_PRODUCT_IDS = {
   BASICO: 'prod_TGDXKD2ksDenYm',
@@ -26,6 +32,7 @@ const LIVE_MODE_PRODUCT_IDS = {
 
 // Import after mocks
 import { GET } from '@/app/api/pricing/route';
+import { COMPLETE_PLANS } from '@/lib/pricing-config';
 
 // Test data factories
 const createMockStripeProduct = (overrides = {}) => ({
@@ -394,6 +401,73 @@ describe('Pricing API Integration Tests', () => {
 
         expect(response.status).toBe(500);
         expect(data.details).toBe('Unknown error');
+      });
+    });
+
+    // Refs #324: the live Stripe products carry no `features` metadata, so the
+    // Básico and Profesional cards rendered without their feature list.
+    describe('Plan key and feature fallback (#324)', () => {
+      const liveProducts = () => [
+        createMockStripeProduct({ id: LIVE_MODE_PRODUCT_IDS.BASICO, name: 'Plan Básico', features: [] }),
+        createMockStripeProduct({ id: LIVE_MODE_PRODUCT_IDS.PROFESIONAL, name: 'Plan Profesional', features: [] }),
+      ];
+      const livePrices = () => [
+        createMockStripePrice({ id: 'price_b', productId: LIVE_MODE_PRODUCT_IDS.BASICO, unitAmount: 59900 }),
+        createMockStripePrice({ id: 'price_p', productId: LIVE_MODE_PRODUCT_IDS.PROFESIONAL, unitAmount: 119900 }),
+      ];
+
+      beforeEach(() => {
+        mockGetStripeProductIds.mockReturnValue(LIVE_MODE_PRODUCT_IDS);
+        mockGetStripeProducts.mockResolvedValue(liveProducts());
+        mockGetStripePrices.mockResolvedValue(livePrices());
+      });
+
+      it('falls back to the local feature list when Stripe returns none', async () => {
+        const data = await (await GET()).json();
+
+        expect(data.plans).toHaveLength(2);
+        expect(data.plans[0].features).toEqual(COMPLETE_PLANS.BASICO.features.map(f => f.name));
+        expect(data.plans[1].features).toEqual(COMPLETE_PLANS.PROFESIONAL.features.map(f => f.name));
+        expect(data.plans[0].features.length).toBeGreaterThan(0);
+      });
+
+      it('keeps the Stripe feature list when the product has one', async () => {
+        mockGetStripeProducts.mockResolvedValue([
+          createMockStripeProduct({ id: LIVE_MODE_PRODUCT_IDS.BASICO, features: ['Desde Stripe'] }),
+        ]);
+
+        const data = await (await GET()).json();
+
+        expect(data.plans[0].features).toEqual(['Desde Stripe']);
+      });
+
+      it('returns the plan key so clients do not depend on Stripe product ids', async () => {
+        const data = await (await GET()).json();
+
+        expect(data.plans.map((p: any) => p.planKey)).toEqual(['BASICO', 'PROFESIONAL']);
+      });
+    });
+
+    // Refs #328: every visit to /precios waited on two Stripe list calls.
+    describe('Caching (#328)', () => {
+      it('lets the CDN cache a successful response', async () => {
+        mockGetStripeProducts.mockResolvedValue([createMockStripeProduct()]);
+        mockGetStripePrices.mockResolvedValue([createMockStripePrice()]);
+
+        const response = await GET();
+
+        expect(response.headers.get('Cache-Control')).toMatch(/s-maxage=\d+/);
+        expect(response.headers.get('Cache-Control')).toMatch(/stale-while-revalidate=\d+/);
+      });
+
+      it('does not cache an error response', async () => {
+        mockGetStripeProducts.mockRejectedValue(new Error('boom'));
+        mockGetStripePrices.mockResolvedValue([]);
+
+        const response = await GET();
+
+        expect(response.status).toBe(500);
+        expect(response.headers.get('Cache-Control') ?? '').not.toMatch(/s-maxage/);
       });
     });
   });
