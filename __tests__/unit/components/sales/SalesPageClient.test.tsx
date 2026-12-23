@@ -100,6 +100,10 @@ async function renderPos() {
 
 async function fillCart() {
   fireEvent.click(screen.getByRole('button', { name: /Venta General/ }));
+  await addProduct();
+}
+
+async function addProduct() {
   const search = screen.getByTestId('sale-product-search');
   fireEvent.focus(search);
   fireEvent.change(search, { target: { value: 'con' } });
@@ -288,5 +292,70 @@ describe('SalesPageClient: accessible search results and cart (#309)', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+// Browser pass of 22/Dec/2026: with a product in the cart the button stayed
+// disabled and nothing on screen said a customer was still missing.
+describe('SalesPageClient: why the sale cannot be processed yet', () => {
+  beforeEach(() => {
+    openDrawers = [drawerOpenedToday];
+    drawerRequestFails = false;
+    salePosts = [];
+    installFetch();
+  });
+
+  it('says a customer or "Venta General" is missing, tied to the button', async () => {
+    await renderPos();
+    await addProduct();
+
+    const button = screen.getByTestId('process-sale-button');
+    expect(button).toBeDisabled();
+
+    const hint = screen.getByTestId('process-sale-hint');
+    expect(hint).toHaveTextContent('Elige un cliente o pulsa "Venta General" para procesar la venta.');
+    expect(button).toHaveAccessibleDescription(hint.textContent as string);
+  });
+
+  it('removes the hint once "Venta General" is chosen', async () => {
+    await renderPos();
+    await addProduct();
+
+    fireEvent.click(screen.getByRole('button', { name: /Venta General/ }));
+
+    const button = screen.getByTestId('process-sale-button');
+    expect(button).toBeEnabled();
+    expect(screen.queryByTestId('process-sale-hint')).not.toBeInTheDocument();
+    expect(button).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('removes the hint once a customer is chosen', async () => {
+    await renderPos();
+    await addProduct();
+
+    const search = screen.getByRole('textbox', { name: 'Buscar cliente' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'ana' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Ana López/ }));
+
+    expect(screen.getByTestId('process-sale-button')).toBeEnabled();
+    expect(screen.queryByTestId('process-sale-hint')).not.toBeInTheDocument();
+  });
+
+  it('shows no hint while the cart is empty', async () => {
+    await renderPos();
+
+    expect(screen.queryByTestId('process-sale-hint')).not.toBeInTheDocument();
+  });
+
+  it('ties the closed drawer notice to the button too', async () => {
+    openDrawers = [];
+    await renderPos();
+    await screen.findByTestId('drawer-closed-alert');
+    await fillCart();
+
+    const hint = screen.getByTestId('cash-needs-drawer-hint');
+    expect(hint.id).not.toBe('');
+    expect(screen.getByTestId('process-sale-button')).toHaveAttribute('aria-describedby', hint.id);
   });
 });
