@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { checkShiftManagementAccess } from '@/lib/plan-limits';
 import { findUserById } from '@/lib/db/queries/users';
 import { staffAccessDeniedResponse } from '@/lib/staff-access';
+import { formatInTimeZone } from 'date-fns-tz';
+import { getTenantTimeZone } from '@/lib/tenant-timezone';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,8 +99,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     // Initialize hourly breakdown with zeros for all hours in shift duration
     const shiftStart = new Date(shift.startedAt);
     const shiftEnd = shift.endedAt ? new Date(shift.endedAt) : new Date();
-    const startHour = shiftStart.getHours();
-    const endHour = shiftEnd.getHours();
+    // Hours are the clinic's wall-clock hours. The server runs in UTC, so
+    // getHours() would shift every bucket (19:00 in Mexico reads as 01:00).
+    const timeZone = await getTenantTimeZone(tenantId);
+    const clinicHour = (instant: Date) => Number(formatInTimeZone(instant, timeZone, 'H'));
+    const startHour = clinicHour(shiftStart);
+    const endHour = clinicHour(shiftEnd);
 
     for (let h = startHour; h <= endHour; h++) {
       hourlyBreakdown[h] = { count: 0, income: 0, expenses: 0 };
@@ -107,7 +113,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     // Process transactions
     shift.transactions.forEach(t => {
       const amount = parseFloat(t.amount.toString());
-      const hour = new Date(t.createdAt).getHours();
+      const hour = clinicHour(new Date(t.createdAt));
       const type = t.type;
 
       // Update transaction type breakdown
