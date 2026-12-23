@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { XMarkIcon, BanknotesIcon, UserIcon } from '@heroicons/react/24/outline';
 
 interface CashDrawer {
@@ -154,6 +155,9 @@ export function StartShiftDialog({
     onClose();
   };
 
+  // Escape closes the dialog, except while a request is in flight
+  useEscapeKey(handleClose, open && !loading);
+
   if (!open) return null;
 
   return (
@@ -161,14 +165,21 @@ export function StartShiftDialog({
       <div className="flex min-h-full items-center justify-center p-4">
         <div className="fixed inset-0 bg-black/50" onClick={handleClose} />
 
-        <div className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="start-shift-dialog-title"
+          className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6"
+        >
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-foreground">Iniciar Turno</h2>
+            <h2 id="start-shift-dialog-title" className="text-lg font-semibold text-foreground">Iniciar Turno</h2>
             <button
+              type="button"
               onClick={handleClose}
+              aria-label="Cerrar"
               className="p-1 text-muted-foreground hover:text-foreground rounded-md"
             >
-              <XMarkIcon className="h-5 w-5" />
+              <XMarkIcon className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
